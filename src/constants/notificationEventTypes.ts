@@ -91,9 +91,9 @@ export const NOTIFICATION_EVENT_TYPES: readonly NotificationEventTypeDef[] = [
     supportsEmail: true,
   },
   {
-    eventType: "BUG_DEPLOYED_TO_STAGING",
-    label: "Bug Fix Deployed to Staging",
-    description: "A fix for a bug you reported has been deployed to staging",
+    eventType: "BUG_RESOLVED",
+    label: "Bug Report Resolved",
+    description: "A bug or idea you reported was marked resolved",
     supportsEmail: true,
   },
 ];

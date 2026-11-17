@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { BugDetailView } from './BugDetailDrawer';
+import { BugSeverity, BugStatus, CanvasEnv, type BugItemDetail } from '../../gql/graphql';
+
+const detail = (over: Partial<BugItemDetail['item']> = {}): BugItemDetail => ({
+  item: { id: 'p1', name: 'Invoice total wrong', status: BugStatus.InProgress, importance: BugSeverity.Major, subAreas: [], owners: [{ id: 'u', name: 'Dana' }],
+    researchGroups: [], occurrences: 2, subItemIds: [], updatedAt: '2026-11-10T00:00:00Z', isMine: true, canComment: true, canvasEnv: CanvasEnv.Staging,
+    notionUrl: 'https://notion.so/p1', clickupUrl: 'https://app.clickup.com/t/1', ...over },
+  bodyMarkdown: '## Brief summary\n\nTotal is off', details: { summary: 'Total is off' },
+  files: [{ name: 'shot.png', url: 'https://s3/shot.png' }],
+  comments: [{ id: 'c1', author: 'Dana', text: 'Looking into it', createdAt: '2026-11-10T00:00:00Z', files: [] }]
+});
+const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+
+describe('BugDetailView (R8)', () => {
+  it('shows the columns, body, files and comments, and the comment box when allowed', () => {
+    const out = html(<BugDetailView detail={detail()} staff={false} commentBox={<div>COMMENT-BOX</div>} />);
+    for (const s of ['Invoice total wrong', 'In progress', 'Major', 'Dana', 'Total is off', 'shot.png', 'Looking into it', 'COMMENT-BOX']) expect(out).toContain(s);
+    expect(out).not.toContain('Open in Notion');
+    expect(out).not.toContain('ClickUp');
+  });
+
+  it('gives staff Open in Notion and the deprecated ClickUp link', () => {
+    const out = html(<BugDetailView detail={detail()} staff commentBox={null} />);
+    expect(out).toContain('href="https://notion.so/p1"');
+    expect(out).toContain('Open in Notion');
+    expect(out).toContain('href="https://app.clickup.com/t/1"');
+  });
+
+  it('replaces the comment box with the reason when commenting is blocked (R6)', () => {
+    const out = html(<BugDetailView detail={detail({ canComment: false, commentBlockedReason: 'Comment on this from Prod' })} staff commentBox={<div>COMMENT-BOX</div>} />);
+    expect(out).toContain('Comment on this from Prod');
+    expect(out).not.toContain('COMMENT-BOX');
+  });
+});

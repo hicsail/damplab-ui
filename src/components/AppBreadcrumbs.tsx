@@ -30,7 +30,7 @@ const STATIC: Record<string, string> = {
   "/checkout": "Checkout",
   "/final_checkout": "Final Checkout",
   "/staff_submit": "Staff Submit Job",
-  "/bugs": "Bugs & Issues",
+  "/bugs": "Bugs & Ideas",
   "/lab-status-tv": "Lab Status TV",
   "/lab-assistant": "AI Lab Assistant",
   "/technician_bench": "My Bench",
@@ -50,7 +50,6 @@ const STATIC: Record<string, string> = {
   "/kernel": "Kernel",
   "/protocol-map": "Protocol Library",
   "/stations": "Lab Layout",
-  "/backlog": "Bug Backlog",
   "/notification-preferences": "Notification Preferences",
 };
 

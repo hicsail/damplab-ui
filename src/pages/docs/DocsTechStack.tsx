@@ -202,7 +202,7 @@ const BUILDING_BLOCKS: BuildingBlock[] = [
     icon: <HubOutlinedIcon />,
     name: "Automation and AI helpers",
     tagline: "Connecting Canvas to everything else",
-    body: "Links Canvas to other tools and runs the AI assistants already in use: help designing workflows, answers about lab status, and sorting incoming bug reports. Because they live outside Canvas, they can be improved without changing Canvas itself.",
+    body: "Links Canvas to other tools and runs the AI assistants already in use: help designing workflows, and answers about lab status. Because they live outside Canvas, they can be improved without changing Canvas itself.",
     tech: "n8n (open source, self-hosted)",
   },
   {
@@ -229,10 +229,10 @@ const BUILDING_BLOCKS: BuildingBlock[] = [
         <Link component={RouterLink} to={biosecurityPath}>
           Biosecurity
         </Link>
-        ). ClickUp holds the development team's bug backlog.
+        ). Notion holds the bug and idea tracker, which Canvas reads and comments on.
       </>
     ),
-    tech: "protocols.io · SecureDNA · Aclid · ClickUp",
+    tech: "protocols.io · SecureDNA · Aclid · Notion",
   },
   {
     icon: <CodeIcon />,
@@ -318,7 +318,7 @@ function TodayDiagram() {
           <Tile label="GitHub" caption="source code, SAIL organization" muted />
           <Tile label="Docker Hub" caption="packaged releases, SAIL organization" muted />
           <Tile label="Mailgun" caption="notification email" muted />
-          <Tile label="ClickUp" caption="task tracking, SAIL workspace" muted />
+          <Tile label="Notion" caption="bug and idea tracking" muted />
         </Box>
       </Zone>
     </Box>
@@ -466,7 +466,7 @@ const COMPARISON: { what: string; today: string; proposed: string }[] = [
   { what: "Passwords & keys", today: "Configuration files on each server", proposed: "1Password for the team; delivery to the system still open" },
   { what: "How it's set up", today: "Configured by hand", proposed: "Defined in Terraform files" },
   { what: "Source code", today: "GitHub, SAIL organization", proposed: "Public repositories under the project's own organization" },
-  { what: "Task tracking", today: "ClickUp, SAIL workspace", proposed: "Notion" },
+  { what: "Task tracking", today: "Notion", proposed: "Notion" },
 ];
 
 // ─── How we get there ───────────────────────────────────────────────────────
