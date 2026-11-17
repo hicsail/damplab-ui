@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client';
 import {
   Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, FormHelperText,
@@ -10,6 +10,7 @@ import { ADD_BUG_ATTACHMENTS, CREATE_BUG_ATTACHMENT_UPLOAD_URLS, REPORT_BUG } fr
 import { BugSeverity, BugType } from '../gql/graphql';
 import { detailFieldsFor, emptyReportForm, IMPORTANCE_CHOICES, NAME_MAX, toReportBugInput, validateReportForm, type ReportForm } from '../utils/bugReportForm';
 import { effectiveMaxBytes, formatBytes, MAX_REPORT_FILES, uploadToPresigned, validateFiles } from '../utils/bugFiles';
+import { BugFilesError, submitBugReport } from '../utils/submitBugReport';
 import { APP_VERSION } from '../utils/appVersion';
 
 type Errors = Partial<Record<keyof ReportForm, string>>;
@@ -65,10 +66,11 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const savedBugId = useRef<string | null>(null);
 
   useEffect(() => {
     if (open) {
-      setForm(emptyReportForm(initialUrl)); setErrors({}); setFiles([]); setFileErrors([]); setFailure(null); setDone(false);
+      setForm(emptyReportForm(initialUrl)); setErrors({}); setFiles([]); setFileErrors([]); setFailure(null); setDone(false); savedBugId.current = null;
     }
   }, [open, initialUrl]);
 
@@ -87,20 +89,28 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
     if (Object.keys(e).length || fileErrors.length) return;
     setSubmitting(true); setFailure(null);
     try {
-      const res = await reportBug({ variables: { input: toReportBugInput(form, { canvasVersion: APP_VERSION, userAgent: navigator.userAgent }) } });
-      const bugId = res.data?.reportBug?.id;
-      if (!bugId) throw new Error('The report was not saved.');
-      if (files.length) {
-        const meta = await createUploadUrls({ variables: { bugId, files: files.map((f) => ({ filename: f.name, contentType: f.type || 'application/octet-stream', size: f.size })) } });
-        const uploads = meta.data?.createBugAttachmentUploadUrls ?? [];
-        await uploadToPresigned(files, uploads);
-        await addAttachments({ variables: { bugId, attachments: uploads.map((u: any) => ({ filename: u.filename, key: u.key, contentType: u.contentType, size: u.size })) } });
-      }
-      await apollo.refetchQueries({ include: ['BugItems'] });
+      const bugId = await submitBugReport({ input: toReportBugInput(form, { canvasVersion: APP_VERSION, userAgent: navigator.userAgent }), files, savedBugId: savedBugId.current }, {
+        reportBug: async (input) => (await reportBug({ variables: { input } })).data?.reportBug?.id,
+        createUploadUrls: async (id, fs) => {
+          const meta = await createUploadUrls({ variables: { bugId: id, files: fs.map((f) => ({ filename: f.name, contentType: f.type || 'application/octet-stream', size: f.size })) } });
+          return meta.data?.createBugAttachmentUploadUrls ?? [];
+        },
+        upload: uploadToPresigned,
+        addAttachments: async (id, attachments) => { await addAttachments({ variables: { bugId: id, attachments } }); }
+      });
+      savedBugId.current = bugId;
       setDone(true);
       onSubmitted?.();
+      // Best effort and outside the failure path: the report is saved either way. Only an active BugItems query is touched,
+      // so there is no "unknown query" warning from pages that do not show the list.
+      apollo.refetchQueries({ include: 'active', onQueryUpdated: (obs) => (obs.queryName === 'BugItems' ? obs.refetch() : false) }).catch(() => undefined);
     } catch (err: any) {
-      setFailure(err?.message ?? 'Could not submit. Please try again.');
+      if (err instanceof BugFilesError) {
+        savedBugId.current = err.bugId;
+        setFailure(`Your report was saved, but the files were not attached (${err.message}). Retry the files, or close and add them later.`);
+      } else {
+        setFailure(err?.message ?? 'Could not submit. Please try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -131,7 +141,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={submitting}>{done ? 'Close' : 'Cancel'}</Button>
-        {!done && <Button variant="contained" onClick={submit} disabled={submitting}>{submitting ? 'Sending…' : 'Send report'}</Button>}
+        {!done && <Button variant="contained" onClick={submit} disabled={submitting}>{submitting ? 'Sending…' : savedBugId.current ? 'Retry files' : 'Send report'}</Button>}
       </DialogActions>
     </Dialog>
   );
