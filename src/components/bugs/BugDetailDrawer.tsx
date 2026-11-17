@@ -12,6 +12,8 @@ import { PERMISSIONS, usePermissions } from '../../hooks/usePermissions';
 import { effectiveMaxBytes, MAX_COMMENT_FILES, uploadToPresigned, validateFiles } from '../../utils/bugFiles';
 import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
 import { ImportanceChip, StatusChip } from './BugChips';
+import { bugActionError } from '../../utils/bugErrors';
+import { formatGqlError } from '../../utils/gqlError';
 
 export const COMMENT_MAX = 10000;
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -84,6 +86,14 @@ export function BugDetailView({ detail, staff, commentBox }: { detail: BugItemDe
   );
 }
 
+/** The id ties the visible label to the textarea, so it is found by name (F13). */
+export function CommentField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <TextField id="bug-comment-body" label="Add a comment" multiline minRows={3} value={value} onChange={(e) => onChange(e.target.value)} inputProps={{ maxLength: COMMENT_MAX }}
+      helperText={`${value.length}/${COMMENT_MAX}`} fullWidth />
+  );
+}
+
 function CommentBox({ id, onPosted }: { id: string; onPosted: () => void }) {
   const { data: options } = useQuery(GET_BUG_FORM_OPTIONS);
   const [createUrls] = useMutation(CREATE_BUG_COMMENT_UPLOAD_URLS);
@@ -109,7 +119,7 @@ function CommentBox({ id, onPosted }: { id: string; onPosted: () => void }) {
       await addComment({ variables: { id, body: body.trim(), attachmentKeys } });
       setBody(''); setFiles([]); onPosted();
     } catch (e: any) {
-      setError(e?.message ?? 'Could not post the comment.');
+      setError(bugActionError(e, 'post the comment'));
     } finally {
       setPosting(false);
     }
@@ -117,8 +127,7 @@ function CommentBox({ id, onPosted }: { id: string; onPosted: () => void }) {
 
   return (
     <Stack spacing={1}>
-      <TextField label="Add a comment" multiline minRows={3} value={body} onChange={(e) => setBody(e.target.value)} inputProps={{ maxLength: COMMENT_MAX }}
-        helperText={`${body.length}/${COMMENT_MAX}`} fullWidth />
+      <CommentField value={body} onChange={setBody} />
       <Stack direction="row" spacing={1} alignItems="center">
         <Button component="label" size="small" startIcon={<AttachFileIcon />}>
           Attach (up to {MAX_COMMENT_FILES})
@@ -143,7 +152,7 @@ export default function BugDetailDrawer({ id, onClose }: { id: string | null; on
     <Drawer anchor="right" open={!!id} onClose={onClose} PaperProps={{ sx: { width: { xs: '100%', sm: 600 }, p: 3 } }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}><IconButton aria-label="Close" onClick={onClose}><CloseIcon /></IconButton></Box>
       {loading && <CircularProgress />}
-      {error && <Alert severity="warning">{error.message}</Alert>}
+      {error && <Alert severity="warning">{formatGqlError(error, 'Could not load this report.')}</Alert>}
       {detail && id && <BugDetailView detail={detail} staff={can(PERMISSIONS.BugBacklogView)} commentBox={<CommentBox key={id} id={id} onPosted={() => refetch()} />} />}
     </Drawer>
   );

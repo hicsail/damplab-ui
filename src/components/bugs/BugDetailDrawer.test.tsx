@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BugDetailView } from './BugDetailDrawer';
+import { BugDetailView, CommentField } from './BugDetailDrawer';
 import { BugSeverity, BugStatus, CanvasEnv, type BugItemDetail } from '../../gql/graphql';
 
 const detail = (over: Partial<BugItemDetail['item']> = {}): BugItemDetail => ({
@@ -33,5 +33,14 @@ describe('BugDetailView (R8)', () => {
     const out = html(<BugDetailView detail={detail({ canComment: false, commentBlockedReason: 'Comment on this from Prod' })} staff commentBox={<div>COMMENT-BOX</div>} />);
     expect(out).toContain('Comment on this from Prod');
     expect(out).not.toContain('COMMENT-BOX');
+  });
+});
+
+describe('CommentField (F13)', () => {
+  it('associates the "Add a comment" label with the textarea', () => {
+    const out = html(<CommentField value="" onChange={() => undefined} />);
+    const forId = /<label[^>]*for="([^"]+)"[^>]*>Add a comment/.exec(out)?.[1];
+    expect(forId).toBeTruthy();
+    expect(out).toMatch(new RegExp(`<textarea[^>]*id="${forId}"`));
   });
 });
