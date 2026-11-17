@@ -1,4 +1,4 @@
-import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Link, Typography } from '@mui/material';
 import type { BugItem } from '../../gql/graphql';
 import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
 import { ImportanceChip, StatusChip } from './BugChips';
@@ -18,7 +18,10 @@ export default function BugTable({ items, staff, onOpen }: { items: BugItem[]; s
         <TableBody>
           {items.map((i) => (
             <TableRow key={i.id} hover sx={{ cursor: 'pointer' }} onClick={() => onOpen(i.id)}>
-              <TableCell sx={{ fontWeight: i.isMine ? 600 : undefined }}>{i.name}</TableCell>
+              <TableCell sx={{ fontWeight: i.isMine ? 600 : undefined }}>
+                <Link component="button" type="button" underline="hover" color="inherit" sx={{ fontWeight: 'inherit', textAlign: 'left' }}
+                  onClick={(e) => { e.stopPropagation(); onOpen(i.id); }}>{i.name}</Link>
+              </TableCell>
               <TableCell><StatusChip value={i.status} /></TableCell>
               <TableCell><ImportanceChip value={i.importance} /></TableCell>
               <TableCell>{i.type === 'FEATURE' ? 'Feature' : i.type === 'BUG' ? 'Bug' : '—'}</TableCell>
