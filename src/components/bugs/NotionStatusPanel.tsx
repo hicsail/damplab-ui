@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client';
+import { Alert, Box, Button, List, ListItem, ListItemText, Stack, Typography } from '@mui/material';
+import type { BugReport, BugTrackerStatus } from '../../gql/graphql';
+import { GET_BUG_REPORTS_PENDING_NOTION, GET_BUG_TRACKER_STATUS } from '../../gql/queries';
+import { RETRY_BUG_TO_NOTION } from '../../gql/mutations';
+
+type Pending = Pick<BugReport, 'id' | 'name' | 'reporterName' | 'createdAt'>;
+const ability = (probe: BugTrackerStatus | null, ok?: boolean) => (probe ? (ok ? 'ok' : 'failed') : 'not tested');
+
+/** Presentational half: R13 "not connected", R3 "Not yet in Notion" with Retry, D4 "Run write test". */
+export function NotionStatusView({ status, probe, pending, probing, retrying, error, onRunProbe, onRetry }: {
+  status?: Pick<BugTrackerStatus, 'configured' | 'error'> | null;
+  probe: BugTrackerStatus | null;
+  pending: Pending[];
+  probing: boolean;
+  retrying: boolean;
+  error: string | null;
+  onRunProbe: () => void;
+  onRetry: (id: string) => void;
+}) {
+  return (
+    <Stack spacing={1.5}>
+      {status && !status.configured && (
+        <Alert severity="info">
+          The bug tracker isn't connected to Notion yet. Reports are still saved in Canvas. Set NOTION_API_TOKEN, NOTION_BUG_DATA_SOURCE_ID and CANVAS_ENV on the backend.
+        </Alert>
+      )}
+      {status?.configured && status.error && <Alert severity="warning">Notion: {status.error}</Alert>}
+      {status?.configured && (
+        <Box>
+          <Button size="small" disabled={probing} onClick={onRunProbe}>Run write test</Button>
+          <Typography variant="caption" sx={{ ml: 1 }}>
+            Create a row: {ability(probe, probe?.canInsert)} · Comment: {ability(probe, probe?.canComment)}{probe?.error ? ` — ${probe.error}` : ''}
+          </Typography>
+        </Box>
+      )}
+      {pending.length > 0 && (
+        <Alert severity="warning" icon={false}>
+          <Typography variant="subtitle2">Not yet in Notion ({pending.length})</Typography>
+          <List dense>
+            {pending.map((r) => (
+              <ListItem key={r.id} secondaryAction={<Button size="small" disabled={retrying} onClick={() => onRetry(r.id)}>Retry</Button>}>
+                <ListItemText primary={r.name} secondary={`${r.reporterName ?? 'Unknown'} · ${new Date(r.createdAt).toLocaleString()}`} />
+              </ListItem>
+            ))}
+          </List>
+          {error && <Typography color="error" variant="caption">{error}</Typography>}
+        </Alert>
+      )}
+    </Stack>
+  );
+}
+
+/** Staff only; Bugs.tsx wraps it in <Can permission={PERMISSIONS.BugBacklogView}>. */
+export default function NotionStatusPanel({ onRetried }: { onRetried: () => void }) {
+  const client = useApolloClient();
+  // The page's own status query never sets probeWrites: a write test creates a row in the shared Notion database,
+  // so it runs as a one-off query below and must not become variables that a later refetch would reuse.
+  const { data } = useQuery(GET_BUG_TRACKER_STATUS);
+  const pending = useQuery(GET_BUG_REPORTS_PENDING_NOTION, { fetchPolicy: 'network-only' });
+  const [retry, { loading: retrying }] = useMutation(RETRY_BUG_TO_NOTION);
+  const [probe, setProbe] = useState<BugTrackerStatus | null>(null);
+  const [probing, setProbing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const runWriteTest = async () => {
+    setProbing(true);
+    try {
+      const res = await client.query({ query: GET_BUG_TRACKER_STATUS, variables: { probeWrites: true }, fetchPolicy: 'network-only' });
+      setProbe(res.data?.bugTrackerStatus ?? null);
+    } catch (e) {
+      setProbe({ configured: true, reachable: false, canRead: false, canInsert: false, canComment: false, missingProperties: [], error: e instanceof Error ? e.message : 'Write test failed' });
+    } finally {
+      setProbing(false);
+    }
+  };
+  const retryOne = async (id: string) => {
+    setError(null);
+    try { await retry({ variables: { bugReportId: id } }); await pending.refetch(); onRetried(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Retry failed'); }
+  };
+
+  return (
+    <NotionStatusView status={data?.bugTrackerStatus} probe={probe} pending={pending.data?.bugReportsPendingNotion ?? []}
+      probing={probing} retrying={retrying} error={error} onRunProbe={runWriteTest} onRetry={retryOne} />
+  );
+}

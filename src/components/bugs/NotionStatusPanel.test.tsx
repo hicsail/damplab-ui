@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NotionStatusView } from './NotionStatusPanel';
+
+const decode = (s: string) => s.replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const text = (el: React.ReactElement) => decode(renderToStaticMarkup(el).replace(/<style[^>]*>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+const noop = () => undefined;
+const base = { status: { configured: true, error: null } as never, probe: null, pending: [], retrying: false, error: null, probing: false, onRunProbe: noop, onRetry: noop };
+
+describe('NotionStatusView', () => {
+  it('says the tracker is not connected (R13)', () => {
+    const out = text(<NotionStatusView {...base} status={{ configured: false } as never} />);
+    expect(out).toContain("isn't connected to Notion yet");
+    expect(out).toContain('still saved in Canvas');
+    expect(out).not.toContain('Run write test');
+  });
+  it('labels write abilities "not tested" until the test runs (D4)', () => {
+    const out = text(<NotionStatusView {...base} />);
+    expect(out).toContain('Run write test');
+    expect(out).toContain('Create a row: not tested');
+    expect(out).toContain('Comment: not tested');
+    expect(out).not.toContain('failed');
+  });
+  it('shows ok / failed once the test has run', () => {
+    const out = text(<NotionStatusView {...base} probe={{ canInsert: true, canComment: false, error: 'no comment capability' } as never} />);
+    expect(out).toContain('Create a row: ok');
+    expect(out).toContain('Comment: failed');
+    expect(out).toContain('no comment capability');
+  });
+  it('lists reports not yet in Notion with a Retry each (R3)', () => {
+    const out = text(<NotionStatusView {...base} pending={[{ id: 'r1', name: 'Broken invoice', reporterName: 'Pat', createdAt: '2026-11-01T00:00:00Z' } as never]} />);
+    expect(out).toContain('Not yet in Notion (1)');
+    expect(out).toContain('Broken invoice');
+    expect(out).toContain('Retry');
+  });
+});

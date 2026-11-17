@@ -741,18 +741,6 @@ export const DELETE_COMMENT = gql`
 `;
 
 // Bug report mutations
-export const CREATE_BUG_REPORT = gql`
-  mutation CreateBugReport($input: CreateBugReportInput!) {
-    createBugReport(input: $input) {
-      id
-      description
-      reporterName
-      reporterEmail
-      createdAt
-    }
-  }
-`;
-
 export const CREATE_BUG_ATTACHMENT_UPLOAD_URLS = gql`
   mutation CreateBugAttachmentUploadUrls(
     $bugId: ID!

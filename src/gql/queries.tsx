@@ -1413,47 +1413,6 @@ export const GET_COMMENTS_BY_NODE_ID = gql`
   }
 `;
 
-// Bug report queries
-export const GET_BUG_REPORTS = gql`
-  query BugReports($filter: BugReportsFilterInput) {
-    bugReports(filter: $filter) {
-      items {
-        id
-        description
-        severity
-        area
-        stepsToReproduce
-        expected
-        actual
-        tag
-        reporterName
-        reporterEmail
-        createdAt
-        attachments {
-          filename
-          url
-        }
-      }
-    }
-  }
-`;
-
-export const GET_BUG_REPORT_BY_ID = gql`
-  query BugReportById($id: ID!) {
-    bugReportById(id: $id) {
-      id
-      description
-      reporterName
-      reporterEmail
-      createdAt
-      attachments {
-        filename
-        url
-      }
-    }
-  }
-`;
-
 // ── Bug tracker (Notion-backed; notion-bugs.resolver.ts) ─────────────────────
 const BUG_ITEM_FIELDS = `
   id name type status importance area subAreas
