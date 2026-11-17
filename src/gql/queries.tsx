@@ -1454,6 +1454,53 @@ export const GET_BUG_REPORT_BY_ID = gql`
   }
 `;
 
+// ── Bug tracker (Notion-backed; notion-bugs.resolver.ts) ─────────────────────
+const BUG_ITEM_FIELDS = `
+  id name type status importance area subAreas
+  owners { id name }
+  reporterName reporterRole researchGroups epic userStory
+  canvasEnv canvasVersion canvasUrl occurrences parentId subItemIds sourceBugId
+  reportedOn closedOn updatedAt notionUrl clickupUrl isMine canComment commentBlockedReason summary
+`;
+
+export const GET_BUG_ITEMS = gql`
+  query BugItems {
+    bugItems { ${BUG_ITEM_FIELDS} }
+  }
+`;
+
+export const GET_BUG_ITEM = gql`
+  query BugItem($id: ID!) {
+    bugItem(id: $id) {
+      item { ${BUG_ITEM_FIELDS} }
+      bodyMarkdown
+      details { summary stepsToReproduce expected actual proposedIdea otherNotes }
+      files { name url expiresAt }
+      comments { id author text createdAt files { name url expiresAt } }
+    }
+  }
+`;
+
+export const GET_BUG_FORM_OPTIONS = gql`
+  query BugFormOptions {
+    bugFormOptions { areas subAreas researchGroups maxUploadBytes canvasEnv }
+  }
+`;
+
+export const GET_BUG_TRACKER_STATUS = gql`
+  query BugTrackerStatus($probeWrites: Boolean) {
+    bugTrackerStatus(probeWrites: $probeWrites) {
+      configured reachable botName dataSourceTitle canRead canInsert canComment maxUploadBytes missingProperties error
+    }
+  }
+`;
+
+export const GET_BUG_REPORTS_PENDING_NOTION = gql`
+  query BugReportsPendingNotion {
+    bugReportsPendingNotion { id name type createdAt reporterName }
+  }
+`;
+
 /**
  * The two axes a Customer Management row carries. `customerCategory` sets price,
  * `accessTier` sets permissions, and they move independently — one mutation each.

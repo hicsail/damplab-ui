@@ -779,6 +779,30 @@ export const ADD_BUG_ATTACHMENTS = gql`
   }
 `;
 
+export const REPORT_BUG = gql`
+  mutation ReportBug($input: ReportBugInput!) {
+    reportBug(input: $input) { id notionPageId }
+  }
+`;
+
+export const RETRY_BUG_TO_NOTION = gql`
+  mutation RetryBugToNotion($bugReportId: ID!) {
+    retryBugToNotion(bugReportId: $bugReportId) { id }
+  }
+`;
+
+export const CREATE_BUG_COMMENT_UPLOAD_URLS = gql`
+  mutation CreateBugCommentUploadUrls($id: ID!, $files: [BugAttachmentUploadRequest!]!) {
+    createBugCommentUploadUrls(id: $id, files: $files) { filename uploadUrl key contentType size }
+  }
+`;
+
+export const ADD_BUG_COMMENT = gql`
+  mutation AddBugComment($id: ID!, $body: String!, $attachmentKeys: [String!]) {
+    addBugComment(id: $id, body: $body, attachmentKeys: $attachmentKeys) { id author text createdAt files { name url expiresAt } }
+  }
+`;
+
 export const CREATE_INVENTORY_IMAGE_UPLOAD_URL = gql`
   mutation CreateInventoryImageUploadUrl($itemId: ID!, $file: InventoryImageUploadRequest!) {
     createInventoryImageUploadUrl(itemId: $itemId, file: $file) {
