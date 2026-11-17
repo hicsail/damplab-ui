@@ -10,7 +10,7 @@ import { ADD_BUG_COMMENT, CREATE_BUG_COMMENT_UPLOAD_URLS } from '../../gql/mutat
 import type { BugItemDetail } from '../../gql/graphql';
 import { PERMISSIONS, usePermissions } from '../../hooks/usePermissions';
 import { effectiveMaxBytes, MAX_COMMENT_FILES, uploadToPresigned, validateFiles } from '../../utils/bugFiles';
-import { ENV_LABEL } from '../../utils/bugFilters';
+import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
 import { ImportanceChip, StatusChip } from './BugChips';
 
 export const COMMENT_MAX = 10000;
@@ -46,12 +46,12 @@ export function BugDetailView({ detail, staff, commentBox }: { detail: BugItemDe
         <Field label="Area">{[i.area, ...(i.subAreas ?? [])].filter(Boolean).join(' · ')}</Field>
         <Field label="Owner">{i.owners.map((o) => o.name).join(', ')}</Field>
         <Field label="Reporter">{[i.reporterName, i.reporterRole].filter(Boolean).join(' · ')}</Field>
-        <Field label="Reported on">{i.reportedOn ? new Date(i.reportedOn).toLocaleDateString() : ''}</Field>
+        <Field label="Reported on">{formatBugDate(i.reportedOn, '')}</Field>
         <Field label="Occurrences">{String(i.occurrences)}</Field>
         <Field label="Canvas">{[i.canvasEnv ? ENV_LABEL[i.canvasEnv] : null, i.canvasVersion].filter(Boolean).join(' · ')}</Field>
         {i.canvasUrl && <Field label="Page"><Link href={i.canvasUrl} target="_blank" rel="noopener noreferrer">{i.canvasUrl}</Link></Field>}
         {staff && i.researchGroups.length > 0 && <Field label="Research Group">{i.researchGroups.join(', ')}</Field>}
-        {i.closedOn && <Field label="Closed on">{new Date(i.closedOn).toLocaleDateString()}</Field>}
+        {i.closedOn && <Field label="Closed on">{formatBugDate(i.closedOn)}</Field>}
       </Box>
       <Divider />
       {detail.bodyMarkdown ? <Markdown>{detail.bodyMarkdown}</Markdown> : <Typography color="text.secondary">No details.</Typography>}

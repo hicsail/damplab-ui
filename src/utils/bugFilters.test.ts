@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BugSeverity, BugStatus, BugType, CanvasEnv, type BugItem } from '../gql/graphql';
-import { applyBugFilters, facetValues, filtersToParams, groupByStatus, parseBugFilters, STATUS_ORDER } from './bugFilters';
+import { formatBugDate, applyBugFilters, facetValues, filtersToParams, groupByStatus, parseBugFilters, STATUS_ORDER } from './bugFilters';
 
 const item = (id: string, over: Partial<BugItem> = {}): BugItem => ({
   id, name: `Item ${id}`, status: BugStatus.Open, type: BugType.Bug, importance: BugSeverity.Minor, area: 'Jobs', subAreas: [], owners: [],
@@ -61,5 +61,21 @@ describe('bug filters (R9)', () => {
     expect(ids(g[BugStatus.Open])).toEqual(['a', 'c']);
     expect(ids(g[BugStatus.Closed])).toEqual(['b']);
     expect(g[BugStatus.Review]).toEqual([]);
+  });
+});
+
+describe('formatBugDate', () => {
+  const prev = process.env.TZ;
+  beforeAll(() => { process.env.TZ = 'America/New_York'; });
+  afterAll(() => { process.env.TZ = prev; });
+  it('shows a date-only string as that calendar day, west of UTC', () => {
+    expect(formatBugDate('2026-11-17')).toBe(new Date(2026, 10, 17).toLocaleDateString());
+  });
+  it('still converts full ISO date-times to local time', () => {
+    expect(formatBugDate('2026-11-17T03:00:00.000Z')).toBe(new Date('2026-11-17T03:00:00.000Z').toLocaleDateString());
+  });
+  it('returns the fallback for empty values', () => {
+    expect(formatBugDate(null)).toBe('—');
+    expect(formatBugDate('', '')).toBe('');
   });
 });

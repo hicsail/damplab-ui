@@ -94,3 +94,12 @@ export function groupByStatus(items: BugItem[]): Record<BugStatus, BugItem[]> {
   for (const i of items) (out[i.status] ?? out[BugStatus.Open]).push(i);
   return out;
 }
+
+/** Format a Notion date for display. Date-only "YYYY-MM-DD" is a calendar day, not an instant: build it
+ *  in local time so it never shifts a day west of UTC. Full ISO date-times convert normally. */
+export function formatBugDate(v?: string | null, fallback = '—'): string {
+  if (!v) return fallback;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(v);
+  return Number.isNaN(d.getTime()) ? fallback : d.toLocaleDateString();
+}

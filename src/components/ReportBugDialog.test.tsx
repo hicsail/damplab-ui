@@ -11,8 +11,8 @@ const noop = () => undefined;
 
 describe('ReportBugFields', () => {
   it('shows the bug fields in order with the bug Importance labels', () => {
-    const out = text(<ReportBugFields form={{ ...emptyReportForm('https://c/x'), type: BugType.Bug }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
-    const order = ['Type', 'Name', 'Importance', 'Area', 'Sub-area', 'Brief summary', 'Steps to reproduce', 'Expected behavior', 'Actual behavior', 'Other notes', 'Canvas Link/URL'];
+    const out = text(<ReportBugFields form={{ ...emptyReportForm('https://c/x'), type: BugType.Bug }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} filesSlot={<span>Attach files (optional)</span>} />);
+    const order = ['Type', 'Name', 'Importance', 'Area', 'Sub-area', 'Brief summary', 'Steps to reproduce', 'Expected behavior', 'Actual behavior', 'Other notes', 'Attach files', 'Canvas Link/URL'];
     const positions = order.map((label) => out.indexOf(label));
     expect(positions.every((p) => p >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);

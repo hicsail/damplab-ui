@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/index.js';
 import {
   Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, FormHelperText,
@@ -16,7 +16,7 @@ import { APP_VERSION } from '../utils/appVersion';
 type Errors = Partial<Record<keyof ReportForm, string>>;
 
 /** The form body, separated from Apollo so it renders in a static test (R2 field order). */
-export function ReportBugFields({ form, errors, areas, subAreas, onChange }: { form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
+export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot }: { filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
   const choices = IMPORTANCE_CHOICES[(form.type || BugType.Bug) as BugType];
   return (
     <Stack spacing={2}>
@@ -47,6 +47,7 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange }: { f
         <TextField key={f.key} label={f.label} required={f.required} value={form[f.key]} onChange={(e) => onChange({ [f.key]: e.target.value } as Partial<ReportForm>)}
           error={!!errors[f.key]} helperText={errors[f.key]} multiline minRows={f.key === 'summary' ? 2 : 3} fullWidth />
       ))}
+      {filesSlot}
       <TextField label="Canvas Link/URL" value={form.canvasUrl} onChange={(e) => onChange({ canvasUrl: e.target.value })} error={!!errors.canvasUrl}
         helperText={errors.canvasUrl ?? 'The page this is about. Pre-filled with where you opened this from.'} fullWidth />
     </Stack>
@@ -124,17 +125,19 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
           <Alert severity="success">Thanks — your report was sent. You can follow it on the Bugs page; we'll let you know when it's resolved.</Alert>
         ) : (
           <Stack spacing={2}>
-            <ReportBugFields form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={(p) => setForm((f) => ({ ...f, ...p }))} />
-            <Box>
-              <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>
-                Attach files (optional)
-                <input type="file" hidden multiple onChange={(e) => pickFiles(e.target.files)} />
-              </Button>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                {files.length ? `${files.length} file${files.length > 1 ? 's' : ''} selected. ` : ''}Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts.
-              </Typography>
-              {fileErrors.map((m) => <Typography key={m} variant="caption" color="error" sx={{ display: 'block' }}>{m}</Typography>)}
-            </Box>
+            <ReportBugFields form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={(p) => setForm((f) => ({ ...f, ...p }))}
+              filesSlot={(
+                <Box>
+                <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>
+                  Attach files (optional)
+                  <input type="file" hidden multiple onChange={(e) => pickFiles(e.target.files)} />
+                </Button>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                  {files.length ? `${files.length} file${files.length > 1 ? 's' : ''} selected. ` : ''}Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts.
+                </Typography>
+                {fileErrors.map((m) => <Typography key={m} variant="caption" color="error" sx={{ display: 'block' }}>{m}</Typography>)}
+                </Box>
+              )} />
             {failure && <Alert severity="error">{failure}</Alert>}
           </Stack>
         )}

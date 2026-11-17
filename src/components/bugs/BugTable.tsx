@@ -1,9 +1,7 @@
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
 import type { BugItem } from '../../gql/graphql';
-import { ENV_LABEL } from '../../utils/bugFilters';
+import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
 import { ImportanceChip, StatusChip } from './BugChips';
-
-const day = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
 
 export default function BugTable({ items, staff, onOpen }: { items: BugItem[]; staff: boolean; onOpen: (id: string) => void }) {
   if (!items.length) return <Typography color="text.secondary" sx={{ py: 3 }}>Nothing matches these filters.</Typography>;
@@ -26,7 +24,7 @@ export default function BugTable({ items, staff, onOpen }: { items: BugItem[]; s
               <TableCell>{i.type === 'FEATURE' ? 'Feature' : i.type === 'BUG' ? 'Bug' : '—'}</TableCell>
               <TableCell>{i.area ?? '—'}</TableCell>
               <TableCell>{i.reporterName ?? '—'}</TableCell>
-              <TableCell>{day(i.reportedOn)}</TableCell>
+              <TableCell>{formatBugDate(i.reportedOn)}</TableCell>
               <TableCell align="right">{i.occurrences}</TableCell>
               {staff && <TableCell>{i.canvasEnv ? ENV_LABEL[i.canvasEnv] : '—'}{i.canvasVersion ? ` · ${i.canvasVersion}` : ''}</TableCell>}
             </TableRow>
