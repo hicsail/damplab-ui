@@ -71,8 +71,8 @@ describe('formatBugDate', () => {
   it('shows a date-only string as that calendar day, west of UTC', () => {
     expect(formatBugDate('2026-11-17')).toBe(new Date(2026, 10, 17).toLocaleDateString());
   });
-  it('still converts full ISO date-times to local time', () => {
-    expect(formatBugDate('2026-11-17T03:00:00.000Z')).toBe(new Date('2026-11-17T03:00:00.000Z').toLocaleDateString());
+  it('shows the UTC calendar day of a Notion date serialized as UTC midnight, west of UTC', () => {
+    expect(formatBugDate('2026-11-17T00:00:00.000Z')).toBe(new Date(2026, 10, 17).toLocaleDateString());
   });
   it('returns the fallback for empty values', () => {
     expect(formatBugDate(null)).toBe('—');

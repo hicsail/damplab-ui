@@ -95,11 +95,13 @@ export function groupByStatus(items: BugItem[]): Record<BugStatus, BugItem[]> {
   return out;
 }
 
-/** Format a Notion date for display. Date-only "YYYY-MM-DD" is a calendar day, not an instant: build it
- *  in local time so it never shifts a day west of UTC. Full ISO date-times convert normally. */
+/** Format a Notion date column (`Reported on`, `Closed on`) for display. These are calendar dates, not instants:
+ *  the backend sends either "YYYY-MM-DD" or a DateTime at UTC midnight, and both must show that same day in any
+ *  timezone. So the calendar day is read in UTC (date-only is built locally), never shifted by the viewer's zone. */
 export function formatBugDate(v?: string | null, fallback = '—'): string {
   if (!v) return fallback;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(v);
-  return Number.isNaN(d.getTime()) ? fallback : d.toLocaleDateString();
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString();
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? fallback : d.toLocaleDateString(undefined, { timeZone: 'UTC' });
 }
