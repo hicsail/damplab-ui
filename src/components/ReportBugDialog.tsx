@@ -12,14 +12,17 @@ import { detailFieldsFor, emptyReportForm, IMPORTANCE_CHOICES, NAME_MAX, toRepor
 import { effectiveMaxBytes, formatBytes, MAX_REPORT_FILES, uploadToPresigned, validateFiles } from '../utils/bugFiles';
 import { BugFilesError, submitBugReport } from '../utils/submitBugReport';
 import { APP_VERSION } from '../utils/appVersion';
+import { bugActionError } from '../utils/bugErrors';
+import { formatGqlError } from '../utils/gqlError';
 
 type Errors = Partial<Record<keyof ReportForm, string>>;
 
 /** The form body, separated from Apollo so it renders in a static test (R2 field order). */
-export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot }: { filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
+export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot, optionsError }: { optionsError?: string | null; filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
   const choices = IMPORTANCE_CHOICES[(form.type || BugType.Bug) as BugType];
   return (
     <Stack spacing={2}>
+      {optionsError && <Alert severity="warning">Could not load the Area choices: {optionsError}</Alert>}
       <FormControl error={!!errors.type} required>
         <FormLabel>Type</FormLabel>
         <RadioGroup row value={form.type} onChange={(e) => onChange({ type: e.target.value as BugType })}>
@@ -56,7 +59,7 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
 
 export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted }: { open: boolean; onClose: () => void; initialUrl: string; onSubmitted?: () => void }) {
   const apollo = useApolloClient();
-  const { data } = useQuery(GET_BUG_FORM_OPTIONS, { skip: !open });
+  const { data, error: optionsError } = useQuery(GET_BUG_FORM_OPTIONS, { skip: !open });
   const [reportBug] = useMutation(REPORT_BUG);
   const [createUploadUrls] = useMutation(CREATE_BUG_ATTACHMENT_UPLOAD_URLS);
   const [addAttachments] = useMutation(ADD_BUG_ATTACHMENTS);
@@ -110,7 +113,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
         savedBugId.current = err.bugId;
         setFailure(`Your report was saved, but the files were not attached (${err.message}). Retry the files, or close and add them later.`);
       } else {
-        setFailure(err?.message ?? 'Could not submit. Please try again.');
+        setFailure(bugActionError(err, 'submit the report'));
       }
     } finally {
       setSubmitting(false);
@@ -125,7 +128,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
           <Alert severity="success">Thanks — your report was sent. You can follow it on the Bugs page; we'll let you know when it's resolved.</Alert>
         ) : (
           <Stack spacing={2}>
-            <ReportBugFields form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={(p) => setForm((f) => ({ ...f, ...p }))}
+            <ReportBugFields optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={(p) => setForm((f) => ({ ...f, ...p }))}
               filesSlot={(
                 <Box>
                 <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>

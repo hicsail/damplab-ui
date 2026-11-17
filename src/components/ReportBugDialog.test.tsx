@@ -24,4 +24,8 @@ describe('ReportBugFields', () => {
     expect(out).not.toContain('Steps to reproduce');
     expect(out).toContain("Can't do my work without it");
   });
+  it('shows the options error instead of silently presenting no Areas (F14)', () => {
+    const out = text(<ReportBugFields optionsError="Notion is unavailable" form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
+    expect(out).toContain('Could not load the Area choices: Notion is unavailable');
+  });
 });
