@@ -31,6 +31,7 @@ import AppNavDrawer from "./AppNavDrawer";
 import LoadCanvasButton from "./LoadCanvasButton";
 import SaveCanvasButton from "./SaveCanvasButton";
 import NotificationBell from "./NotificationBell";
+import { APP_VERSION } from "../utils/appVersion";
 import "../styles/resubmit.css";
 
 export default function HeaderBar() {
@@ -251,7 +252,7 @@ export default function HeaderBar() {
             <span
               style={{ fontSize: 15, marginLeft: "10px", marginBottom: "-7px" }}
             >
-              v1.0
+              {APP_VERSION}
             </span>
           </Button>
 

@@ -1,0 +1,57 @@
+name: Release
+
+# One click: tag the next vX.Y.Z on main, publish a GitHub Release with generated notes, and
+# build the prod image from that tag. Calls release-prod.yml directly because a tag pushed with
+# GITHUB_TOKEN does not trigger other workflows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Which part of the version to bump (the first release is v0.10.0 regardless)'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Compute the next version
+        id: next
+        run: |
+          VERSION=$(git tag --list 'v*' | node ops/next-version.mjs "${{ inputs.bump }}")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Next version: $VERSION"
+
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag "${{ steps.next.outputs.version }}" "$GITHUB_SHA"
+          git push origin "${{ steps.next.outputs.version }}"
+          gh release create "${{ steps.next.outputs.version }}" --verify-tag --generate-notes --title "Canvas ${{ steps.next.outputs.version }}"
+
+  build-prod:
+    needs: tag
+    uses: ./.github/workflows/release-prod.yml
+    with:
+      version_tag: ${{ needs.tag.outputs.version }}
+      ref: ${{ needs.tag.outputs.version }}
+    secrets: inherit
