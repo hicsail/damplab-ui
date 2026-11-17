@@ -14,6 +14,7 @@ import BugTable from '../components/bugs/BugTable';
 import BugBoard from '../components/bugs/BugBoard';
 import BugDetailDrawer from '../components/bugs/BugDetailDrawer';
 import NotionStatusPanel from '../components/bugs/NotionStatusPanel';
+import { formatGqlError } from '../utils/gqlError';
 import { applyBugFilters, filtersToParams, parseBugFilters, VIEW_STORAGE_KEY, type BugFilters } from '../utils/bugFilters';
 
 type View = 'table' | 'board';
@@ -59,7 +60,7 @@ export default function Bugs() {
       <Can permission={PERMISSIONS.BugBacklogView}><NotionStatusPanel onRetried={() => refetch()} /></Can>
       <BugFilterBar items={items} filters={filters} staff={staff} onChange={setFilters} />
       {loading && !data && <LinearProgress />}
-      {error && <Alert severity="error">Could not load the tracker: {error.message}</Alert>}
+      {error && <Alert severity="error">Could not load the tracker: {formatGqlError(error)}</Alert>}
       {view === 'table' ? <BugTable items={visible} staff={staff} onOpen={open} /> : <BugBoard items={visible} onOpen={open} />}
       <BugDetailDrawer id={params.get('id')} onClose={() => { const p = new URLSearchParams(params); p.delete('id'); setParams(p, { replace: true }); }} />
       <ReportBugDialog open={reportOpen} onClose={() => setReportOpen(false)} initialUrl={typeof window !== 'undefined' ? window.location.href : ''} />
