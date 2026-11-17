@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ReportBugFields } from './ReportBugDialog';
+import { emptyReportForm } from '../utils/bugReportForm';
+import { BugType } from '../gql/graphql';
+
+const decode = (s: string) => s.replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const text = (el: React.ReactElement) => decode(renderToStaticMarkup(el).replace(/<style[^>]*>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+const noop = () => undefined;
+
+describe('ReportBugFields', () => {
+  it('shows the bug fields in order with the bug Importance labels', () => {
+    const out = text(<ReportBugFields form={{ ...emptyReportForm('https://c/x'), type: BugType.Bug }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
+    const order = ['Type', 'Name', 'Importance', 'Area', 'Sub-area', 'Brief summary', 'Steps to reproduce', 'Expected behavior', 'Actual behavior', 'Other notes', 'Canvas Link/URL'];
+    const positions = order.map((label) => out.indexOf(label));
+    expect(positions.every((p) => p >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(out).toContain('Blocks my work');
+  });
+  it('switches to the feature fields and labels', () => {
+    const out = text(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Feature }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
+    expect(out).toContain('Proposed idea');
+    expect(out).not.toContain('Steps to reproduce');
+    expect(out).toContain("Can't do my work without it");
+  });
+});

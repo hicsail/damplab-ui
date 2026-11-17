@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client';
+import {
+  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, FormHelperText,
+  FormLabel, MenuItem, Radio, RadioGroup, Stack, TextField, Typography
+} from '@mui/material';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
+import { GET_BUG_FORM_OPTIONS } from '../gql/queries';
+import { ADD_BUG_ATTACHMENTS, CREATE_BUG_ATTACHMENT_UPLOAD_URLS, REPORT_BUG } from '../gql/mutations';
+import { BugSeverity, BugType } from '../gql/graphql';
+import { detailFieldsFor, emptyReportForm, IMPORTANCE_CHOICES, NAME_MAX, toReportBugInput, validateReportForm, type ReportForm } from '../utils/bugReportForm';
+import { effectiveMaxBytes, formatBytes, MAX_REPORT_FILES, uploadToPresigned, validateFiles } from '../utils/bugFiles';
+import { APP_VERSION } from '../utils/appVersion';
+
+type Errors = Partial<Record<keyof ReportForm, string>>;
+
+/** The form body, separated from Apollo so it renders in a static test (R2 field order). */
+export function ReportBugFields({ form, errors, areas, subAreas, onChange }: { form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
+  const choices = IMPORTANCE_CHOICES[(form.type || BugType.Bug) as BugType];
+  return (
+    <Stack spacing={2}>
+      <FormControl error={!!errors.type} required>
+        <FormLabel>Type</FormLabel>
+        <RadioGroup row value={form.type} onChange={(e) => onChange({ type: e.target.value as BugType })}>
+          <FormControlLabel value={BugType.Bug} control={<Radio />} label="Bug" />
+          <FormControlLabel value={BugType.Feature} control={<Radio />} label="Feature" />
+        </RadioGroup>
+        {errors.type && <FormHelperText>{errors.type}</FormHelperText>}
+      </FormControl>
+      <TextField label="Name" required value={form.name} onChange={(e) => onChange({ name: e.target.value })} error={!!errors.name}
+        helperText={errors.name ?? `${form.name.length}/${NAME_MAX}`} inputProps={{ maxLength: NAME_MAX }} fullWidth />
+      <FormControl error={!!errors.importance} required>
+        <FormLabel>Importance</FormLabel>
+        <RadioGroup value={form.importance} onChange={(e) => onChange({ importance: e.target.value as BugSeverity })}>
+          {choices.map((c) => <FormControlLabel key={c.value} value={c.value} control={<Radio size="small" />} label={c.label} />)}
+        </RadioGroup>
+        {errors.importance && <FormHelperText>{errors.importance}</FormHelperText>}
+      </FormControl>
+      <TextField select label="Area" required value={form.area} onChange={(e) => onChange({ area: e.target.value })} error={!!errors.area} helperText={errors.area} fullWidth>
+        {areas.map((a) => <MenuItem key={a} value={a}>{a}</MenuItem>)}
+      </TextField>
+      <Autocomplete multiple options={subAreas} value={form.subAreas} onChange={(_e, v) => onChange({ subAreas: v })}
+        renderTags={(v, getTagProps) => v.map((o, i) => <Chip size="small" label={o} {...getTagProps({ index: i })} key={o} />)}
+        renderInput={(params) => <TextField {...params} label="Sub-area" placeholder="Optional" />} />
+      {detailFieldsFor(form.type).map((f) => (
+        <TextField key={f.key} label={f.label} required={f.required} value={form[f.key]} onChange={(e) => onChange({ [f.key]: e.target.value } as Partial<ReportForm>)}
+          error={!!errors[f.key]} helperText={errors[f.key]} multiline minRows={f.key === 'summary' ? 2 : 3} fullWidth />
+      ))}
+      <TextField label="Canvas Link/URL" value={form.canvasUrl} onChange={(e) => onChange({ canvasUrl: e.target.value })} error={!!errors.canvasUrl}
+        helperText={errors.canvasUrl ?? 'The page this is about. Pre-filled with where you opened this from.'} fullWidth />
+    </Stack>
+  );
+}
+
+export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted }: { open: boolean; onClose: () => void; initialUrl: string; onSubmitted?: () => void }) {
+  const apollo = useApolloClient();
+  const { data } = useQuery(GET_BUG_FORM_OPTIONS, { skip: !open });
+  const [reportBug] = useMutation(REPORT_BUG);
+  const [createUploadUrls] = useMutation(CREATE_BUG_ATTACHMENT_UPLOAD_URLS);
+  const [addAttachments] = useMutation(ADD_BUG_ATTACHMENTS);
+  const [form, setForm] = useState<ReportForm>(() => emptyReportForm(initialUrl));
+  const [errors, setErrors] = useState<Errors>({});
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileErrors, setFileErrors] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setForm(emptyReportForm(initialUrl)); setErrors({}); setFiles([]); setFileErrors([]); setFailure(null); setDone(false);
+    }
+  }, [open, initialUrl]);
+
+  const options = data?.bugFormOptions;
+  const maxBytes = effectiveMaxBytes(options?.maxUploadBytes);
+
+  const pickFiles = (list: FileList | null) => {
+    const picked = Array.from(list ?? []);
+    setFiles(picked);
+    setFileErrors(validateFiles(picked, { maxCount: MAX_REPORT_FILES, maxBytes }));
+  };
+
+  const submit = async () => {
+    const e = validateReportForm(form);
+    setErrors(e);
+    if (Object.keys(e).length || fileErrors.length) return;
+    setSubmitting(true); setFailure(null);
+    try {
+      const res = await reportBug({ variables: { input: toReportBugInput(form, { canvasVersion: APP_VERSION, userAgent: navigator.userAgent }) } });
+      const bugId = res.data?.reportBug?.id;
+      if (!bugId) throw new Error('The report was not saved.');
+      if (files.length) {
+        const meta = await createUploadUrls({ variables: { bugId, files: files.map((f) => ({ filename: f.name, contentType: f.type || 'application/octet-stream', size: f.size })) } });
+        const uploads = meta.data?.createBugAttachmentUploadUrls ?? [];
+        await uploadToPresigned(files, uploads);
+        await addAttachments({ variables: { bugId, attachments: uploads.map((u: any) => ({ filename: u.filename, key: u.key, contentType: u.contentType, size: u.size })) } });
+      }
+      await apollo.refetchQueries({ include: ['BugItems'] });
+      setDone(true);
+      onSubmitted?.();
+    } catch (err: any) {
+      setFailure(err?.message ?? 'Could not submit. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={() => !submitting && onClose()} maxWidth="sm" fullWidth>
+      <DialogTitle>Report a bug or idea</DialogTitle>
+      <DialogContent dividers>
+        {done ? (
+          <Alert severity="success">Thanks — your report was sent. You can follow it on the Bugs page; we'll let you know when it's resolved.</Alert>
+        ) : (
+          <Stack spacing={2}>
+            <ReportBugFields form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={(p) => setForm((f) => ({ ...f, ...p }))} />
+            <Box>
+              <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>
+                Attach files (optional)
+                <input type="file" hidden multiple onChange={(e) => pickFiles(e.target.files)} />
+              </Button>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                {files.length ? `${files.length} file${files.length > 1 ? 's' : ''} selected. ` : ''}Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts.
+              </Typography>
+              {fileErrors.map((m) => <Typography key={m} variant="caption" color="error" sx={{ display: 'block' }}>{m}</Typography>)}
+            </Box>
+            {failure && <Alert severity="error">{failure}</Alert>}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={submitting}>{done ? 'Close' : 'Cancel'}</Button>
+        {!done && <Button variant="contained" onClick={submit} disabled={submitting}>{submitting ? 'Sending…' : 'Send report'}</Button>}
+      </DialogActions>
+    </Dialog>
+  );
+}
