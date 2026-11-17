@@ -4,23 +4,29 @@ import { Alert, Box, Button, List, ListItem, ListItemText, Stack, Typography } f
 import type { BugReport, BugTrackerStatus } from '../../gql/graphql';
 import { GET_BUG_REPORTS_PENDING_NOTION, GET_BUG_TRACKER_STATUS } from '../../gql/queries';
 import { RETRY_BUG_TO_NOTION } from '../../gql/mutations';
+import { bugActionError } from '../../utils/bugErrors';
+import { formatGqlError } from '../../utils/gqlError';
 
 type Pending = Pick<BugReport, 'id' | 'name' | 'reporterName' | 'createdAt'>;
 const ability = (probe: BugTrackerStatus | null, ok?: boolean) => (probe ? (ok ? 'ok' : 'failed') : 'not tested');
 
 /** Presentational half: R13 "not connected", R3 "Not yet in Notion" with Retry, D4 "Run write test". */
-export function NotionStatusView({ status, probe, pending, probing, retrying, error, onRunProbe, onRetry }: {
+export function NotionStatusView({ status, probe, pending, probing, retrying, error, statusError, pendingError, onRunProbe, onRetry }: {
   status?: Pick<BugTrackerStatus, 'configured' | 'error'> | null;
   probe: BugTrackerStatus | null;
   pending: Pending[];
   probing: boolean;
   retrying: boolean;
   error: string | null;
+  statusError?: string | null;
+  pendingError?: string | null;
   onRunProbe: () => void;
   onRetry: (id: string) => void;
 }) {
   return (
     <Stack spacing={1.5}>
+      {statusError && <Alert severity="warning">Could not check the Notion connection: {statusError}</Alert>}
+      {pendingError && <Alert severity="warning">Could not load the reports not yet in Notion, so this list may be incomplete: {pendingError}</Alert>}
       {status && !status.configured && (
         <Alert severity="info">
           The bug tracker isn't connected to Notion yet. Reports are still saved in Canvas. Set NOTION_API_TOKEN, NOTION_BUG_DATA_SOURCE_ID and CANVAS_ENV on the backend.
@@ -57,7 +63,7 @@ export default function NotionStatusPanel({ onRetried }: { onRetried: () => void
   const client = useApolloClient();
   // The page's own status query never sets probeWrites: a write test creates a row in the shared Notion database,
   // so it runs as a one-off query below and must not become variables that a later refetch would reuse.
-  const { data } = useQuery(GET_BUG_TRACKER_STATUS);
+  const { data, error: statusError } = useQuery(GET_BUG_TRACKER_STATUS);
   const pending = useQuery(GET_BUG_REPORTS_PENDING_NOTION, { fetchPolicy: 'network-only' });
   const [retry, { loading: retrying }] = useMutation(RETRY_BUG_TO_NOTION);
   const [probe, setProbe] = useState<BugTrackerStatus | null>(null);
@@ -70,7 +76,7 @@ export default function NotionStatusPanel({ onRetried }: { onRetried: () => void
       const res = await client.query({ query: GET_BUG_TRACKER_STATUS, variables: { probeWrites: true }, fetchPolicy: 'network-only' });
       setProbe(res.data?.bugTrackerStatus ?? null);
     } catch (e) {
-      setProbe({ configured: true, reachable: false, canRead: false, canInsert: false, canComment: false, missingProperties: [], error: e instanceof Error ? e.message : 'Write test failed' });
+      setProbe({ configured: true, reachable: false, canRead: false, canInsert: false, canComment: false, missingProperties: [], error: formatGqlError(e, 'Write test failed') });
     } finally {
       setProbing(false);
     }
@@ -78,11 +84,12 @@ export default function NotionStatusPanel({ onRetried }: { onRetried: () => void
   const retryOne = async (id: string) => {
     setError(null);
     try { await retry({ variables: { bugReportId: id } }); await pending.refetch(); onRetried(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Retry failed'); }
+    catch (e) { setError(bugActionError(e, 'retry this report', '')); }
   };
 
   return (
     <NotionStatusView status={data?.bugTrackerStatus} probe={probe} pending={pending.data?.bugReportsPendingNotion ?? []}
-      probing={probing} retrying={retrying} error={error} onRunProbe={runWriteTest} onRetry={retryOne} />
+      probing={probing} retrying={retrying} error={error}
+      statusError={statusError ? formatGqlError(statusError) : null} pendingError={pending.error ? formatGqlError(pending.error) : null} onRunProbe={runWriteTest} onRetry={retryOne} />
   );
 }

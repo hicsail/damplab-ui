@@ -34,4 +34,11 @@ describe('NotionStatusView', () => {
     expect(out).toContain('Broken invoice');
     expect(out).toContain('Retry');
   });
+  it('warns once per failed query so staff know the panel is incomplete (F9)', () => {
+    const out = text(<NotionStatusView {...base} status={null} statusError="status down" pendingError="pending down" />);
+    expect(out).toContain('Could not check the Notion connection: status down');
+    expect(out).toContain('may be incomplete: pending down');
+    const only = text(<NotionStatusView {...base} pendingError="pending down" />);
+    expect(only).not.toContain('Could not check the Notion connection');
+  });
 });
