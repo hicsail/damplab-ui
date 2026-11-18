@@ -45,10 +45,10 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
         </RadioGroup>
         {errors.importance && <FormHelperText>{errors.importance}</FormHelperText>}
       </FormControl>
-      <Autocomplete multiple options={areas} value={form.areas} onChange={(_e, v) => onChange({ areas: v })}
+      <Autocomplete multiple disabled={disabled} options={areas} value={form.areas} onChange={(_e, v) => onChange({ areas: v })}
         renderTags={(v, getTagProps) => v.map((o, i) => <Chip size="small" label={o} {...getTagProps({ index: i })} key={o} />)}
         renderInput={(params) => <TextField {...params} label="Area" required error={!!errors.areas} helperText={errors.areas} />} />
-      <Autocomplete multiple options={subAreas} value={form.subAreas} onChange={(_e, v) => onChange({ subAreas: v })}
+      <Autocomplete multiple disabled={disabled} options={subAreas} value={form.subAreas} onChange={(_e, v) => onChange({ subAreas: v })}
         renderTags={(v, getTagProps) => v.map((o, i) => <Chip size="small" label={o} {...getTagProps({ index: i })} key={o} />)}
         renderInput={(params) => <TextField {...params} label="Sub-area" placeholder="Optional" />} />
       {detailFieldsFor(form.type).map((f) => (
@@ -106,7 +106,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
   const addFiles = (added: File[]) => setFileList([...files, ...added]);
 
   const onPaste = (e: ClipboardEvent) => {
-    if (done) return;
+    if (done || submitting) return;
     const pasted = filesFromClipboard(e.clipboardData, new Date(), files.map((f) => f.name), e.target);
     if (!pasted.length) return; // text paste goes through untouched
     e.preventDefault();
@@ -181,7 +181,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
                 {files.length > 0 && (
                   <>
                     <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.5} sx={{ mt: 0.5 }}>
-                      {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={() => setFileList(files.filter((_, j) => j !== i))} />)}
+                      {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={submitting ? undefined : () => setFileList(files.filter((_, j) => j !== i))} />)}
                     </Stack>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>Attached files are kept until you reload the page.</Typography>
                   </>
