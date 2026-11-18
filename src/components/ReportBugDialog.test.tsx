@@ -24,6 +24,16 @@ describe('ReportBugFields', () => {
     expect(out).not.toContain('Steps to reproduce');
     expect(out).toContain("Can't do my work without it");
   });
+  it('renders Area as a required multi-select showing every chosen area, with its error', () => {
+    const form = { ...emptyReportForm(''), areas: ['Jobs', 'SOW'] };
+    const html = renderToStaticMarkup(<ReportBugFields form={form} errors={{ areas: 'Choose at least one area' }} areas={['Jobs', 'SOW', 'Admin']} subAreas={[]} onChange={noop} />);
+    const out = text(<ReportBugFields form={form} errors={{ areas: 'Choose at least one area' }} areas={['Jobs', 'SOW', 'Admin']} subAreas={[]} onChange={noop} />);
+    expect(out).toContain('Jobs');
+    expect(out).toContain('SOW');
+    expect(out).toContain('Choose at least one area');
+    expect(html).toContain('MuiAutocomplete-tag');
+    expect(html).not.toMatch(/<select|role="combobox"[^>]*aria-haspopup="listbox"[^>]*class="MuiSelect/);
+  });
   it('shows the options error instead of silently presenting no Areas (F14)', () => {
     const out = text(<ReportBugFields optionsError="Notion is unavailable" form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
     expect(out).toContain('Could not load the Area choices: Notion is unavailable');

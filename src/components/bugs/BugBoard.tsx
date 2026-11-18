@@ -18,7 +18,7 @@ export default function BugBoard({ items, onOpen }: { items: BugItem[]; onOpen: 
                     <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5 }}>{i.name}</Typography>
                     <Stack direction="row" spacing={0.5} alignItems="center">
                       <ImportanceChip value={i.importance} />
-                      {i.area && <Typography variant="caption" color="text.secondary">{i.area}</Typography>}
+                      {i.areas.length > 0 && <Typography variant="caption" color="text.secondary">{i.areas.join(', ')}</Typography>}
                     </Stack>
                   </CardContent>
                 </CardActionArea>

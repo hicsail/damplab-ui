@@ -25,7 +25,7 @@ export default function BugTable({ items, staff, onOpen }: { items: BugItem[]; s
               <TableCell><StatusChip value={i.status} /></TableCell>
               <TableCell><ImportanceChip value={i.importance} /></TableCell>
               <TableCell>{i.type === 'FEATURE' ? 'Feature' : i.type === 'BUG' ? 'Bug' : '—'}</TableCell>
-              <TableCell>{i.area ?? '—'}</TableCell>
+              <TableCell>{i.areas.length ? i.areas.join(', ') : '—'}</TableCell>
               <TableCell>{i.reporterName ?? '—'}</TableCell>
               <TableCell>{formatBugDate(i.reportedOn)}</TableCell>
               <TableCell align="right">{i.occurrences}</TableCell>

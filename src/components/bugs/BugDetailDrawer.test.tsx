@@ -5,7 +5,7 @@ import { BugDetailView, CommentField } from './BugDetailDrawer';
 import { BugSeverity, BugStatus, CanvasEnv, type BugItemDetail } from '../../gql/graphql';
 
 const detail = (over: Partial<BugItemDetail['item']> = {}): BugItemDetail => ({
-  item: { id: 'p1', name: 'Invoice total wrong', status: BugStatus.InProgress, importance: BugSeverity.Major, subAreas: [], owners: [{ id: 'u', name: 'Dana' }],
+  item: { id: 'p1', name: 'Invoice total wrong', status: BugStatus.InProgress, importance: BugSeverity.Major, areas: [], subAreas: [], owners: [{ id: 'u', name: 'Dana' }],
     researchGroups: [], occurrences: 2, subItemIds: [], updatedAt: '2026-11-10T00:00:00Z', isMine: true, canComment: true, canvasEnv: CanvasEnv.Staging,
     notionUrl: 'https://notion.so/p1', clickupUrl: 'https://app.clickup.com/t/1', ...over },
   bodyMarkdown: '## Brief summary\n\nTotal is off', details: { summary: 'Total is off' },
@@ -20,6 +20,11 @@ describe('BugDetailView (R8)', () => {
     for (const s of ['Invoice total wrong', 'In progress', 'Major', 'Dana', 'Total is off', 'shot.png', 'Looking into it', 'COMMENT-BOX']) expect(out).toContain(s);
     expect(out).not.toContain('Open in Notion');
     expect(out).not.toContain('ClickUp');
+  });
+
+  it('joins every area, then the sub-areas, in the Area field', () => {
+    const out = html(<BugDetailView detail={detail({ areas: ['Jobs', 'SOW'], subAreas: ['PDF'] })} staff={false} commentBox={null} />);
+    expect(out).toContain('Jobs · SOW · PDF');
   });
 
   it('gives staff Open in Notion and the deprecated ClickUp link', () => {

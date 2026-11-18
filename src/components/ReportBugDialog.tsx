@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/index.js';
 import {
   Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, FormHelperText,
-  FormLabel, MenuItem, Radio, RadioGroup, Stack, TextField, Typography
+  FormLabel, Radio, RadioGroup, Stack, TextField, Typography
 } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import { GET_BUG_FORM_OPTIONS } from '../gql/queries';
@@ -14,6 +14,9 @@ import { BugFilesError, submitBugReport } from '../utils/submitBugReport';
 import { APP_VERSION } from '../utils/appVersion';
 import { bugActionError } from '../utils/bugErrors';
 import { formatGqlError } from '../utils/gqlError';
+import { UserContext } from '../contexts/UserContext';
+import { clearDraft, loadDraft, saveDraft } from '../utils/bugDraft';
+import { filesFromClipboard } from '../utils/pastedFiles';
 
 type Errors = Partial<Record<keyof ReportForm, string>>;
 
@@ -40,9 +43,9 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
         </RadioGroup>
         {errors.importance && <FormHelperText>{errors.importance}</FormHelperText>}
       </FormControl>
-      <TextField select label="Area" required value={form.area} onChange={(e) => onChange({ area: e.target.value })} error={!!errors.area} helperText={errors.area} fullWidth>
-        {areas.map((a) => <MenuItem key={a} value={a}>{a}</MenuItem>)}
-      </TextField>
+      <Autocomplete multiple options={areas} value={form.areas} onChange={(_e, v) => onChange({ areas: v })}
+        renderTags={(v, getTagProps) => v.map((o, i) => <Chip size="small" label={o} {...getTagProps({ index: i })} key={o} />)}
+        renderInput={(params) => <TextField {...params} label="Area" required error={!!errors.areas} helperText={errors.areas} />} />
       <Autocomplete multiple options={subAreas} value={form.subAreas} onChange={(_e, v) => onChange({ subAreas: v })}
         renderTags={(v, getTagProps) => v.map((o, i) => <Chip size="small" label={o} {...getTagProps({ index: i })} key={o} />)}
         renderInput={(params) => <TextField {...params} label="Sub-area" placeholder="Optional" />} />
@@ -59,11 +62,13 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
 
 export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted }: { open: boolean; onClose: () => void; initialUrl: string; onSubmitted?: () => void }) {
   const apollo = useApolloClient();
+  // Drafts are per account so a shared browser never shows one user's draft to another. No sub (not signed in): one shared "anonymous" key.
+  const sub = useContext(UserContext)?.userProps?.subject || 'anonymous';
   const { data, error: optionsError } = useQuery(GET_BUG_FORM_OPTIONS, { skip: !open });
   const [reportBug] = useMutation(REPORT_BUG);
   const [createUploadUrls] = useMutation(CREATE_BUG_ATTACHMENT_UPLOAD_URLS);
   const [addAttachments] = useMutation(ADD_BUG_ATTACHMENTS);
-  const [form, setForm] = useState<ReportForm>(() => emptyReportForm(initialUrl));
+  const [form, setForm] = useState<ReportForm>(() => loadDraft(sub) ?? emptyReportForm(initialUrl));
   const [errors, setErrors] = useState<Errors>({});
   const [files, setFiles] = useState<File[]>([]);
   const [fileErrors, setFileErrors] = useState<string[]>([]);
@@ -72,19 +77,46 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
   const [done, setDone] = useState(false);
   const savedBugId = useRef<string | null>(null);
 
+  // Reopening keeps what was typed (the saved draft, else a fresh form pointing at this page) and the attached files; only transient
+  // errors are cleared. A report already saved with files still to retry stays as it is, so it never files a second row.
   useEffect(() => {
-    if (open) {
-      setForm(emptyReportForm(initialUrl)); setErrors({}); setFiles([]); setFileErrors([]); setFailure(null); setDone(false); savedBugId.current = null;
-    }
-  }, [open, initialUrl]);
+    if (!open) return;
+    setErrors({}); setFailure(null);
+    if (!savedBugId.current && !done) setForm(loadDraft(sub) ?? emptyReportForm(initialUrl));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const options = data?.bugFormOptions;
   const maxBytes = effectiveMaxBytes(options?.maxUploadBytes);
 
-  const pickFiles = (list: FileList | null) => {
-    const picked = Array.from(list ?? []);
-    setFiles(picked);
-    setFileErrors(validateFiles(picked, { maxCount: MAX_REPORT_FILES, maxBytes }));
+  const updateForm = (patch: Partial<ReportForm>) => setForm((f) => {
+    const next = { ...f, ...patch };
+    if (!savedBugId.current) saveDraft(sub, next);
+    return next;
+  });
+
+  const setFileList = (next: File[]) => {
+    setFiles(next);
+    setFileErrors(validateFiles(next, { maxCount: MAX_REPORT_FILES, maxBytes }));
+  };
+  const addFiles = (added: File[]) => setFileList([...files, ...added]);
+
+  const onPaste = (e: ClipboardEvent) => {
+    if (done) return;
+    const pasted = filesFromClipboard(e.clipboardData);
+    if (!pasted.length) return; // text paste goes through untouched
+    e.preventDefault();
+    addFiles(pasted);
+  };
+
+  const startFresh = () => {
+    clearDraft(sub);
+    savedBugId.current = null;
+    setForm(emptyReportForm(initialUrl)); setErrors({}); setFiles([]); setFileErrors([]); setFailure(null); setDone(false);
+  };
+  const close = () => {
+    if (done) startFresh();
+    onClose();
   };
 
   const submit = async () => {
@@ -94,7 +126,11 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
     setSubmitting(true); setFailure(null);
     try {
       const bugId = await submitBugReport({ input: toReportBugInput(form, { canvasVersion: APP_VERSION, userAgent: navigator.userAgent }), files, savedBugId: savedBugId.current }, {
-        reportBug: async (input) => (await reportBug({ variables: { input } })).data?.reportBug?.id,
+        reportBug: async (input) => {
+          const id = (await reportBug({ variables: { input } })).data?.reportBug?.id;
+          if (id) clearDraft(sub); // saved: reopening later must not offer the same report again
+          return id;
+        },
         createUploadUrls: async (id, fs) => {
           const meta = await createUploadUrls({ variables: { bugId: id, files: fs.map((f) => ({ filename: f.name, contentType: f.type || 'application/octet-stream', size: f.size })) } });
           return meta.data?.createBugAttachmentUploadUrls ?? [];
@@ -121,23 +157,31 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
   };
 
   return (
-    <Dialog open={open} onClose={() => !submitting && onClose()} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={() => !submitting && close()} maxWidth="sm" fullWidth>
       <DialogTitle>Report a bug or idea</DialogTitle>
-      <DialogContent dividers>
+      <DialogContent dividers onPaste={onPaste}>
         {done ? (
           <Alert severity="success">Thanks — your report was sent. You can follow it on the Bugs page; we'll let you know when it's resolved.</Alert>
         ) : (
           <Stack spacing={2}>
-            <ReportBugFields optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={(p) => setForm((f) => ({ ...f, ...p }))}
+            <ReportBugFields optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={updateForm}
               filesSlot={(
                 <Box>
                 <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>
                   Attach files (optional)
-                  <input type="file" hidden multiple onChange={(e) => pickFiles(e.target.files)} />
+                  <input type="file" hidden multiple onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
                 </Button>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                  {files.length ? `${files.length} file${files.length > 1 ? 's' : ''} selected. ` : ''}Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts.
+                  Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts. You can also paste screenshots.
                 </Typography>
+                {files.length > 0 && (
+                  <>
+                    <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.5} sx={{ mt: 0.5 }}>
+                      {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={() => setFileList(files.filter((_, j) => j !== i))} />)}
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>Attached files are kept until you reload the page.</Typography>
+                  </>
+                )}
                 {fileErrors.map((m) => <Typography key={m} variant="caption" color="error" sx={{ display: 'block' }}>{m}</Typography>)}
                 </Box>
               )} />
@@ -146,7 +190,8 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={submitting}>{done ? 'Close' : 'Cancel'}</Button>
+        {!done && <Button onClick={startFresh} disabled={submitting} sx={{ mr: 'auto' }}>New report</Button>}
+        <Button onClick={close} disabled={submitting}>{done ? 'Close' : 'Cancel'}</Button>
         {!done && <Button variant="contained" onClick={submit} disabled={submitting}>{submitting ? 'Sending…' : savedBugId.current ? 'Retry files' : 'Send report'}</Button>}
       </DialogActions>
     </Dialog>

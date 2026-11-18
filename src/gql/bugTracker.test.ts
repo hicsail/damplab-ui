@@ -10,7 +10,7 @@ describe('bug tracker GraphQL contracts', () => {
   it('selects every BugItem field the page uses, in the list and the detail', () => {
     for (const doc of [GET_BUG_ITEMS, GET_BUG_ITEM]) {
       const q = compact(doc);
-      for (const f of ['id', 'name', 'type', 'status', 'importance', 'area', 'subAreas', 'reporterName', 'reporterRole', 'researchGroups', 'canvasEnv',
+      for (const f of ['id', 'name', 'type', 'status', 'importance', 'areas', 'subAreas', 'reporterName', 'reporterRole', 'researchGroups', 'canvasEnv',
         'canvasVersion', 'canvasUrl', 'occurrences', 'parentId', 'reportedOn', 'updatedAt', 'notionUrl', 'clickupUrl', 'isMine', 'canComment',
         'commentBlockedReason', 'summary']) expect(q, f).toMatch(new RegExp(`\\b${f}\\b`));
       expect(q).toContain('owners { id name }');

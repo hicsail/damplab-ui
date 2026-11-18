@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import BugTable from './BugTable';
 import { BugSeverity, BugStatus, type BugItem } from '../../gql/graphql';
 
-const item = { id: 'p1', name: 'Invoice total wrong', status: BugStatus.InProgress, importance: BugSeverity.Major, subAreas: [], owners: [], researchGroups: [],
+const item = { id: 'p1', name: 'Invoice total wrong', status: BugStatus.InProgress, importance: BugSeverity.Major, areas: [], subAreas: [], owners: [], researchGroups: [],
   occurrences: 1, subItemIds: [], updatedAt: '2026-11-10T00:00:00Z', isMine: false, canComment: true } as unknown as BugItem;
 
 describe('BugTable (F10)', () => {

@@ -19,7 +19,7 @@ export const IMPORTANCE_CHOICES: Record<BugType, { value: BugSeverity; label: st
 };
 
 export interface ReportForm {
-  type: BugType | ''; name: string; importance: BugSeverity | ''; area: string; subAreas: string[];
+  type: BugType | ''; name: string; importance: BugSeverity | ''; areas: string[]; subAreas: string[];
   summary: string; stepsToReproduce: string; expected: string; actual: string; proposedIdea: string; otherNotes: string; canvasUrl: string;
 }
 export type DetailField = 'summary' | 'stepsToReproduce' | 'expected' | 'actual' | 'proposedIdea' | 'otherNotes';
@@ -34,7 +34,7 @@ const ORDER: Record<BugType, DetailField[]> = {
 };
 
 export function emptyReportForm(canvasUrl: string): ReportForm {
-  return { type: '', name: '', importance: '', area: '', subAreas: [], summary: '', stepsToReproduce: '', expected: '', actual: '', proposedIdea: '', otherNotes: '', canvasUrl };
+  return { type: '', name: '', importance: '', areas: [], subAreas: [], summary: '', stepsToReproduce: '', expected: '', actual: '', proposedIdea: '', otherNotes: '', canvasUrl };
 }
 
 /** Before a Type is chosen, show the Bug layout; the shared fields (Brief summary, Other notes) carry over either way. */
@@ -57,7 +57,7 @@ export function validateReportForm(form: ReportForm): Partial<Record<keyof Repor
   if (!form.name.trim()) e.name = 'Required';
   else if (form.name.trim().length > NAME_MAX) e.name = '120 characters at most';
   if (!form.importance) e.importance = 'Required';
-  if (!form.area) e.area = 'Required';
+  if (!form.areas.length) e.areas = 'Choose at least one area';
   if (!form.summary.trim()) e.summary = 'Required';
   if (form.canvasUrl.trim() && !isWebUrl(form.canvasUrl.trim())) e.canvasUrl = 'Must be a web address';
   return e;
@@ -71,7 +71,7 @@ export function toReportBugInput(form: ReportForm, ctx: { canvasVersion: string;
     if (v) details[key] = v;
   }
   return {
-    type, name: form.name.trim(), importance: form.importance as BugSeverity, area: form.area, subAreas: form.subAreas,
+    type, name: form.name.trim(), importance: form.importance as BugSeverity, areas: form.areas, subAreas: form.subAreas,
     details: details as ReportBugInput['details'], canvasUrl: form.canvasUrl.trim() || null, canvasVersion: ctx.canvasVersion, userAgent: ctx.userAgent
   };
 }

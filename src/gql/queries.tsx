@@ -1415,7 +1415,7 @@ export const GET_COMMENTS_BY_NODE_ID = gql`
 
 // ── Bug tracker (Notion-backed; notion-bugs.resolver.ts) ─────────────────────
 const BUG_ITEM_FIELDS = `
-  id name type status importance area subAreas
+  id name type status importance areas subAreas
   owners { id name }
   reporterName reporterRole researchGroups epic userStory
   canvasEnv canvasVersion canvasUrl occurrences parentId subItemIds sourceBugId

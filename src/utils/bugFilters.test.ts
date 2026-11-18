@@ -3,7 +3,7 @@ import { BugSeverity, BugStatus, BugType, CanvasEnv, type BugItem } from '../gql
 import { formatBugDate, applyBugFilters, facetValues, filtersToParams, groupByStatus, parseBugFilters, STATUS_ORDER } from './bugFilters';
 
 const item = (id: string, over: Partial<BugItem> = {}): BugItem => ({
-  id, name: `Item ${id}`, status: BugStatus.Open, type: BugType.Bug, importance: BugSeverity.Minor, area: 'Jobs', subAreas: [], owners: [],
+  id, name: `Item ${id}`, status: BugStatus.Open, type: BugType.Bug, importance: BugSeverity.Minor, areas: ['Jobs'], subAreas: [], owners: [],
   reporterName: 'Pat', reporterRole: 'Client', researchGroups: [], canvasEnv: CanvasEnv.Staging, canvasVersion: 'v0.10.0', occurrences: 1,
   subItemIds: [], reportedOn: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', isMine: false, canComment: true, summary: null, ...over
 });
@@ -29,6 +29,14 @@ describe('bug filters (R9)', () => {
     expect(f.values.status).toEqual(['OPEN', 'REVIEW']);
     expect(filtersToParams(f, { defaultEnv: 'STAGING' }).toString()).toBe('status=OPEN%2CREVIEW&env=all&mine=1&q=sow&sort=importance');
     expect(filtersToParams(parseBugFilters(new URLSearchParams(''), { defaultEnv: 'STAGING' }), { defaultEnv: 'STAGING', keep: new URLSearchParams('id=p1') }).toString()).toBe('id=p1');
+  });
+
+  it('matches the Area filter when a row has any of its areas, and lists every area as a facet', () => {
+    const multi = [item('m', { areas: ['Jobs', 'SOW'] }), item('n', { areas: ['Admin'] }), item('o', { areas: [] })];
+    const f = (q: string) => parseBugFilters(new URLSearchParams(`${q}&env=all`), { defaultEnv: null });
+    expect(ids(applyBugFilters(multi, f('area=SOW'), { staff: true }))).toEqual(['m']);
+    expect(ids(applyBugFilters(multi, f('area=SOW,Admin'), { staff: true })).sort()).toEqual(['m', 'n']);
+    expect(facetValues(multi, 'area')).toEqual(['Admin', 'Jobs', 'SOW']);
   });
 
   it('searches name, summary and reporter', () => {

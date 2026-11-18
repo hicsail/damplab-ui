@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ClipboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@apollo/client';
 import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Link, Stack, TextField, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
@@ -14,6 +14,7 @@ import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
 import { ImportanceChip, StatusChip } from './BugChips';
 import { bugActionError } from '../../utils/bugErrors';
 import { formatGqlError } from '../../utils/gqlError';
+import { filesFromClipboard } from '../../utils/pastedFiles';
 
 export const COMMENT_MAX = 10000;
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -45,7 +46,7 @@ export function BugDetailView({ detail, staff, commentBox }: { detail: BugItemDe
         {staff && i.clickupUrl && <Link href={i.clickupUrl} target="_blank" rel="noopener noreferrer" variant="caption">ClickUp card (archived)</Link>}
       </Stack>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 1.5 }}>
-        <Field label="Area">{[i.area, ...(i.subAreas ?? [])].filter(Boolean).join(' · ')}</Field>
+        <Field label="Area">{[...(i.areas ?? []), ...(i.subAreas ?? [])].filter(Boolean).join(' · ')}</Field>
         <Field label="Owner">{i.owners.map((o) => o.name).join(', ')}</Field>
         <Field label="Reporter">{[i.reporterName, i.reporterRole].filter(Boolean).join(' · ')}</Field>
         <Field label="Reported on">{formatBugDate(i.reportedOn, '')}</Field>
@@ -105,6 +106,14 @@ function CommentBox({ id, onPosted }: { id: string; onPosted: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const maxBytes = effectiveMaxBytes(options?.bugFormOptions?.maxUploadBytes);
 
+  const setFileList = (next: File[]) => { setFiles(next); setProblems(validateFiles(next, { maxCount: MAX_COMMENT_FILES, maxBytes })); };
+  const onPaste = (e: ClipboardEvent) => {
+    const pasted = filesFromClipboard(e.clipboardData);
+    if (!pasted.length) return; // text paste goes through untouched
+    e.preventDefault();
+    setFileList([...files, ...pasted]);
+  };
+
   const post = async () => {
     if (posting) return;
     setPosting(true); setError(null);
@@ -126,14 +135,14 @@ function CommentBox({ id, onPosted }: { id: string; onPosted: () => void }) {
   };
 
   return (
-    <Stack spacing={1}>
+    <Stack spacing={1} onPaste={onPaste}>
       <CommentField value={body} onChange={setBody} />
       <Stack direction="row" spacing={1} alignItems="center">
         <Button component="label" size="small" startIcon={<AttachFileIcon />}>
-          Attach (up to {MAX_COMMENT_FILES})
-          <input type="file" hidden multiple onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles(picked); setProblems(validateFiles(picked, { maxCount: MAX_COMMENT_FILES, maxBytes })); }} />
+          Attach (up to {MAX_COMMENT_FILES} per comment)
+          <input type="file" hidden multiple onChange={(e) => { setFileList([...files, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />
         </Button>
-        {files.length > 0 && <Typography variant="caption">{files.length} file{files.length > 1 ? 's' : ''}</Typography>}
+        {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={() => setFileList(files.filter((_, j) => j !== i))} />)}
         <Box sx={{ flex: 1 }} />
         <Button variant="contained" size="small" disabled={posting || !body.trim() || problems.length > 0} onClick={post}>{posting ? 'Posting…' : 'Comment'}</Button>
       </Stack>

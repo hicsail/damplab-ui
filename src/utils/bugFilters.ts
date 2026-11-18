@@ -26,7 +26,7 @@ function valuesOf(item: BugItem, key: FilterKey): string[] {
     case 'status': return [item.status];
     case 'type': return item.type ? [item.type] : [];
     case 'importance': return item.importance ? [item.importance] : [];
-    case 'area': return item.area ? [item.area] : [];
+    case 'area': return item.areas;
     case 'subArea': return item.subAreas;
     case 'owner': return item.owners.map((o) => o.name);
     case 'role': return item.reporterRole ? [item.reporterRole] : [];

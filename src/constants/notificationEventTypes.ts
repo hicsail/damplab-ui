@@ -3,6 +3,8 @@ export interface NotificationEventTypeDef {
   label: string;
   description: string;
   supportsEmail: boolean;
+  /** Billing notices: always sent, cannot be muted (the server ignores a mute too). */
+  mandatory?: boolean;
 }
 
 export const NOTIFICATION_EVENT_TYPES: readonly NotificationEventTypeDef[] = [
@@ -95,5 +97,26 @@ export const NOTIFICATION_EVENT_TYPES: readonly NotificationEventTypeDef[] = [
     label: "Bug Report Resolved",
     description: "A bug or idea you reported was marked resolved",
     supportsEmail: true,
+  },
+  {
+    eventType: "INVOICE_ISSUED",
+    label: "Invoice Issued",
+    description: "An invoice was issued for a job",
+    supportsEmail: true,
+    mandatory: true,
+  },
+  {
+    eventType: "INVOICE_VOIDED",
+    label: "Invoice Voided",
+    description: "An invoice was voided",
+    supportsEmail: true,
+    mandatory: true,
+  },
+  {
+    eventType: "PAYMENT_RECORDED",
+    label: "Payment Recorded",
+    description: "A payment was recorded against a job",
+    supportsEmail: true,
+    mandatory: true,
   },
 ];

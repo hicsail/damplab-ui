@@ -352,7 +352,7 @@ export type BugFormOptions = {
 /** One row of the Notion Bug Triage database, as the caller may see it */
 export type BugItem = {
   __typename?: 'BugItem';
-  area?: Maybe<Scalars['String']['output']>;
+  areas: Array<Scalars['String']['output']>;
   canComment: Scalars['Boolean']['output'];
   canvasEnv?: Maybe<CanvasEnv>;
   canvasUrl?: Maybe<Scalars['String']['output']>;
@@ -2961,7 +2961,7 @@ export type ReorderSowTextPresetsInput = {
 };
 
 export type ReportBugInput = {
-  area: Scalars['String']['input'];
+  areas: Array<Scalars['String']['input']>;
   canvasUrl?: InputMaybe<Scalars['String']['input']>;
   canvasVersion?: InputMaybe<Scalars['String']['input']>;
   details: BugDetailsInput;

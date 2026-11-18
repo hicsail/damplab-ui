@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BugType, BugSeverity, type ReportBugInput } from '../gql/graphql';
 import { BugFilesError, submitBugReport } from './submitBugReport';
 
-const input = { type: BugType.Bug, name: 'n', importance: BugSeverity.Minor, area: 'Jobs', subAreas: [], details: { summary: 's' }, canvasVersion: 'dev', userAgent: 'UA' } as ReportBugInput;
+const input = { type: BugType.Bug, name: 'n', importance: BugSeverity.Minor, areas: ['Jobs'], subAreas: [], details: { summary: 's' }, canvasVersion: 'dev', userAgent: 'UA' } as ReportBugInput;
 const file = new File(['x'], 'a.png');
 const up = [{ filename: 'a.png', uploadUrl: 'u', key: 'k', contentType: 'image/png', size: 1 }];
 
