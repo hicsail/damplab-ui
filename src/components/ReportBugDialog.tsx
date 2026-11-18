@@ -21,10 +21,12 @@ import { filesFromClipboard } from '../utils/pastedFiles';
 type Errors = Partial<Record<keyof ReportForm, string>>;
 
 /** The form body, separated from Apollo so it renders in a static test (R2 field order). */
-export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot, optionsError }: { optionsError?: string | null; filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
+export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot, optionsError, disabled }: { disabled?: boolean; optionsError?: string | null; filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
   const choices = IMPORTANCE_CHOICES[(form.type || BugType.Bug) as BugType];
   return (
     <Stack spacing={2}>
+      <fieldset disabled={disabled} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+      <Stack spacing={2}>
       {optionsError && <Alert severity="warning">Could not load the Area choices: {optionsError}</Alert>}
       <FormControl error={!!errors.type} required>
         <FormLabel>Type</FormLabel>
@@ -56,6 +58,8 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
       {filesSlot}
       <TextField label="Canvas Link/URL" value={form.canvasUrl} onChange={(e) => onChange({ canvasUrl: e.target.value })} error={!!errors.canvasUrl}
         helperText={errors.canvasUrl ?? 'The page this is about. Pre-filled with where you opened this from.'} fullWidth />
+      </Stack>
+      </fieldset>
     </Stack>
   );
 }
@@ -103,7 +107,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
 
   const onPaste = (e: ClipboardEvent) => {
     if (done) return;
-    const pasted = filesFromClipboard(e.clipboardData);
+    const pasted = filesFromClipboard(e.clipboardData, new Date(), files.map((f) => f.name), e.target);
     if (!pasted.length) return; // text paste goes through untouched
     e.preventDefault();
     addFiles(pasted);
@@ -128,7 +132,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
       const bugId = await submitBugReport({ input: toReportBugInput(form, { canvasVersion: APP_VERSION, userAgent: navigator.userAgent }), files, savedBugId: savedBugId.current }, {
         reportBug: async (input) => {
           const id = (await reportBug({ variables: { input } })).data?.reportBug?.id;
-          if (id) clearDraft(sub); // saved: reopening later must not offer the same report again
+          if (id) { clearDraft(sub); savedBugId.current = id; } // saved: no keystroke re-saves the draft, and a reopen never offers the same report again
           return id;
         },
         createUploadUrls: async (id, fs) => {
@@ -164,7 +168,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
           <Alert severity="success">Thanks — your report was sent. You can follow it on the Bugs page; we'll let you know when it's resolved.</Alert>
         ) : (
           <Stack spacing={2}>
-            <ReportBugFields optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={updateForm}
+            <ReportBugFields disabled={submitting} optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={updateForm}
               filesSlot={(
                 <Box>
                 <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>

@@ -108,7 +108,7 @@ function CommentBox({ id, onPosted }: { id: string; onPosted: () => void }) {
 
   const setFileList = (next: File[]) => { setFiles(next); setProblems(validateFiles(next, { maxCount: MAX_COMMENT_FILES, maxBytes })); };
   const onPaste = (e: ClipboardEvent) => {
-    const pasted = filesFromClipboard(e.clipboardData);
+    const pasted = filesFromClipboard(e.clipboardData, new Date(), files.map((f) => f.name), e.target);
     if (!pasted.length) return; // text paste goes through untouched
     e.preventDefault();
     setFileList([...files, ...pasted]);

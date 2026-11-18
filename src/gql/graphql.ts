@@ -406,6 +406,7 @@ export type BugReport = {
   actual?: Maybe<Scalars['String']['output']>;
   /** Page or feature the bug is on (e.g. "SOW generator") */
   area?: Maybe<Scalars['String']['output']>;
+  areas?: Maybe<Array<Scalars['String']['output']>>;
   /** Optional screenshots or files attached to this bug report */
   attachments?: Maybe<Array<Maybe<BugAttachment>>>;
   canvasUrl?: Maybe<Scalars['String']['output']>;
