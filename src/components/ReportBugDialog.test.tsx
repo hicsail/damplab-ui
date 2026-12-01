@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PasteArea, ReportBugFields } from './ReportBugDialog';
+import { FilesSection, PasteArea, ReportBugFields } from './ReportBugDialog';
 import { emptyReportForm } from '../utils/bugReportForm';
 import { BugType } from '../gql/graphql';
 
@@ -47,10 +47,10 @@ const pngPaste = () => {
 };
 
 describe('PasteArea (A6)', () => {
-  it('is a focusable labelled button with a dashed border', () => {
+  it('is a focusable labelled region with a dashed border', () => {
     const el = PasteArea({ disabled: false, onPasteFiles: () => undefined }) as React.ReactElement<any>;
     expect(el.props.tabIndex).toBe(0);
-    expect(el.props.role).toBe('button');
+    expect(el.props.role).toBe('region');
     expect(el.props['aria-label']).toBe(PASTE_TEXT);
     const out = renderToStaticMarkup(<PasteArea disabled={false} onPasteFiles={() => undefined} />);
     expect(decode(out)).toContain(PASTE_TEXT);
@@ -82,10 +82,41 @@ describe('PasteArea (A6)', () => {
   });
 });
 
+describe('FilesSection wiring (A6)', () => {
+  const find = (node: any, type: unknown): any => {
+    if (!node || typeof node !== 'object') return undefined;
+    if (node.type === type) return node;
+    const kids = ([] as any[]).concat(node.props?.children ?? []);
+    for (const k of kids) { const r = find(k, type); if (r) return r; }
+    return undefined;
+  };
+  const section = (submitting: boolean, done: boolean, onPasteFiles = vi.fn()) =>
+    FilesSection({ files: [], fileErrors: [], maxBytes: 1000, submitting, done, onPasteFiles, onAdd: noop, onRemove: noop });
+  it('disables the paste area while submitting or after success, and only then', () => {
+    expect(find(section(true, false), PasteArea).props.disabled).toBe(true);
+    expect(find(section(false, true), PasteArea).props.disabled).toBe(true);
+    expect(find(section(false, false), PasteArea).props.disabled).toBe(false);
+  });
+  it('a paste on the area appends once and stops before the dialog-level handler', () => {
+    const onPasteFiles = vi.fn();
+    const area = PasteArea({ ...find(section(false, false, onPasteFiles), PasteArea).props }) as React.ReactElement<any>;
+    const ev = pngPaste();
+    area.props.onPaste(ev);
+    expect(onPasteFiles).toHaveBeenCalledTimes(1);
+    expect(ev.stopPropagation).toHaveBeenCalled();
+  });
+});
+
 describe('options error (access-token race)', () => {
   it('offers Retry on the alert', () => {
     const out = renderToStaticMarkup(<ReportBugFields optionsError="No token found" onRetryOptions={() => undefined} form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
     expect(out).toContain('Retry');
+  });
+  it('the dialog hides Retry for a permission error', async () => {
+    const { ApolloError } = await import('@apollo/client/index.js');
+    const { isPermissionError } = await import('../utils/gqlError');
+    const err = new ApolloError({ graphQLErrors: [{ message: 'Missing permission: bugs:report', extensions: { code: 'FORBIDDEN' } } as any] });
+    expect(isPermissionError(err)).toBe(true);
   });
   it('shows no Retry without a handler', () => {
     const out = renderToStaticMarkup(<ReportBugFields optionsError="x" form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);

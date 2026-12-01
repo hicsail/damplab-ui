@@ -1,6 +1,5 @@
 import { createContext } from "react";
 import Keycloak from "keycloak-js";
-import { createAccessTokenGetter } from '../utils/accessToken';
 import { CustomerCategory, deriveCustomerCategory, isExternalCustomerClaims, isInternalCustomerClaims } from "../utils/customerCategory";
 
 export interface UserContextProps {
@@ -124,8 +123,18 @@ const keycloak = new Keycloak({
   clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID,
 });
 
-const tokens = createAccessTokenGetter(keycloak);
-const getAccessToken = tokens.getAccessToken;
+async function getAccessToken() : Promise<string | undefined> {
+  if (!keycloak.authenticated) {
+    return undefined;
+  }
+  try {
+    await keycloak.updateToken(30);
+  } catch (error) {
+    const e = error as { name?: string; message?: string } | null;
+    console.error(`Failed to refresh token: ${e?.name}: ${e?.message}`);
+  }
+  return keycloak.token;
+}
 
 
 /** When true, skip Keycloak and act as a logged-in staff user (for local dev with backend DISABLE_AUTH=true). */
@@ -198,9 +207,10 @@ async function initKeycloak(): Promise<UserProps | null> {
   try {
     await keycloak.init({
       onLoad: "check-sso",
+      // The session-status iframe cleared the token on reload (any answer but "unchanged"), so requests went out with no token: "No token found".
+      checkLoginIframe: false,
       silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
     });
-    tokens.remember(); // the token init just obtained, in case the session check clears it before the first request
     const roles: string[] = keycloak.realmAccess?.roles ?? [];
     const groups: string[] = Array.isArray((keycloak.tokenParsed as any)?.groups)
       ? ((keycloak.tokenParsed as any).groups as string[])

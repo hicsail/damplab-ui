@@ -13,7 +13,7 @@ import { effectiveMaxBytes, formatBytes, MAX_REPORT_FILES, uploadToPresigned, va
 import { BugFilesError, submitBugReport } from '../utils/submitBugReport';
 import { APP_VERSION } from '../utils/appVersion';
 import { bugActionError } from '../utils/bugErrors';
-import { formatGqlError } from '../utils/gqlError';
+import { formatGqlError, isPermissionError } from '../utils/gqlError';
 import { UserContext } from '../contexts/UserContext';
 import { clearDraft, loadDraft, saveDraft } from '../utils/bugDraft';
 import { filesFromClipboard } from '../utils/pastedFiles';
@@ -27,7 +27,7 @@ export function PasteArea({ disabled, onPasteFiles, existingNames = [] }: { disa
   return (
     <Box
       tabIndex={disabled ? -1 : 0}
-      role="button"
+      role="region"
       aria-label={PASTE_AREA_TEXT}
       aria-disabled={disabled}
       onPaste={(e: ClipboardEvent) => {
@@ -94,6 +94,31 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
       </Stack>
       </fieldset>
     </Stack>
+  );
+}
+
+/** The files part of the form; the paste area is locked while sending and after success (A6). */
+export function FilesSection({ files, fileErrors, maxBytes, submitting, done, onPasteFiles, onAdd, onRemove }: { files: File[]; fileErrors: string[]; maxBytes: number; submitting: boolean; done: boolean; onPasteFiles: (f: File[]) => void; onAdd: (f: File[]) => void; onRemove: (i: number) => void }) {
+  return (
+    <Box>
+    <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>
+      Attach files (optional)
+      <input type="file" hidden multiple onChange={(e) => { onAdd(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+    </Button>
+    <PasteArea disabled={submitting || done} onPasteFiles={onPasteFiles} existingNames={files.map((f) => f.name)} />
+    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+      Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts. You can also paste screenshots.
+    </Typography>
+    {files.length > 0 && (
+      <>
+        <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.5} sx={{ mt: 0.5 }}>
+          {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={submitting ? undefined : () => onRemove(i)} />)}
+        </Stack>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>Attached files are kept until you reload the page.</Typography>
+      </>
+    )}
+    {fileErrors.map((m) => <Typography key={m} variant="caption" color="error" sx={{ display: 'block' }}>{m}</Typography>)}
+    </Box>
   );
 }
 
@@ -204,28 +229,8 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
           <Alert severity="success">Thanks — your report was sent. You can follow it on the Bugs page; we'll let you know when it's resolved.</Alert>
         ) : (
           <Stack spacing={2}>
-            <ReportBugFields disabled={submitting} optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} onRetryOptions={() => { refetchOptions().catch(() => undefined); }} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={updateForm}
-              filesSlot={(
-                <Box>
-                <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>
-                  Attach files (optional)
-                  <input type="file" hidden multiple onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
-                </Button>
-                <PasteArea disabled={submitting || done} onPasteFiles={pasteIntoArea} existingNames={files.map((f) => f.name)} />
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                  Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts. You can also paste screenshots.
-                </Typography>
-                {files.length > 0 && (
-                  <>
-                    <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.5} sx={{ mt: 0.5 }}>
-                      {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={submitting ? undefined : () => setFileList(files.filter((_, j) => j !== i))} />)}
-                    </Stack>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>Attached files are kept until you reload the page.</Typography>
-                  </>
-                )}
-                {fileErrors.map((m) => <Typography key={m} variant="caption" color="error" sx={{ display: 'block' }}>{m}</Typography>)}
-                </Box>
-              )} />
+            <ReportBugFields disabled={submitting} optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} onRetryOptions={optionsError && !isPermissionError(optionsError) ? () => { refetchOptions().catch(() => undefined); } : undefined} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={updateForm}
+              filesSlot={<FilesSection files={files} fileErrors={fileErrors} maxBytes={maxBytes} submitting={submitting} done={done} onPasteFiles={pasteIntoArea} onAdd={addFiles} onRemove={(i) => setFileList(files.filter((_, j) => j !== i))} />} />
             {failure && <Alert severity="error">{failure}</Alert>}
           </Stack>
         )}
