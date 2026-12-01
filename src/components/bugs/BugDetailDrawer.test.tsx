@@ -6,7 +6,7 @@ import { BugSeverity, BugStatus, CanvasEnv, type BugItemDetail } from '../../gql
 
 const detail = (over: Partial<BugItemDetail['item']> = {}): BugItemDetail => ({
   item: { id: 'p1', name: 'Invoice total wrong', status: BugStatus.InProgress, importance: BugSeverity.Major, areas: [], subAreas: [], owners: [{ id: 'u', name: 'Dana' }],
-    researchGroups: [], occurrences: 2, subItemIds: [], updatedAt: '2026-11-10T00:00:00Z', isMine: true, canComment: true, canvasEnv: CanvasEnv.Staging,
+    researchGroups: [], occurrences: 2, subItemIds: [], updatedAt: '2026-11-10T00:00:00Z', isMine: true, mergedParent: false, canComment: true, canvasEnv: CanvasEnv.Staging,
     notionUrl: 'https://notion.so/p1', clickupUrl: 'https://app.clickup.com/t/1', ...over },
   bodyMarkdown: '## Brief summary\n\nTotal is off', details: { summary: 'Total is off' },
   files: [{ name: 'shot.png', url: 'https://s3/shot.png' }],
@@ -38,6 +38,21 @@ describe('BugDetailView (R8)', () => {
     const out = html(<BugDetailView detail={detail({ canComment: false, commentBlockedReason: 'Comment on this from Prod' })} staff commentBox={<div>COMMENT-BOX</div>} />);
     expect(out).toContain('Comment on this from Prod');
     expect(out).not.toContain('COMMENT-BOX');
+  });
+});
+
+describe('BugDetailView, merged parent (A7)', () => {
+  const merged = () => html(<BugDetailView detail={{ ...detail({ mergedParent: true, isMine: false, canComment: false, occurrences: 3, owners: [], areas: ['Jobs'], canvasUrl: 'https://c/x' }), bodyMarkdown: '', details: {}, files: [], comments: [] }} staff={false} commentBox={<div>COMMENT-BOX</div>} />);
+  it('shows only name, status, occurrences and the note', () => {
+    const out = merged().replace(/<style[^>]*>[\s\S]*?<\/style>/g, '');
+    for (const s of ['Invoice total wrong', 'In progress', 'Occurrences', '3', 'Your report was merged into this one. Follow your own report for updates and comments.']) expect(out).toContain(s);
+    for (const s of ['No details', 'Files', 'Comments', 'COMMENT-BOX', 'Add a comment', 'Area', 'Owner', 'Reported on', 'Canvas', 'Page', 'Major', 'Yours', 'Reporter']) expect(out).not.toContain(s);
+  });
+  it('is unchanged when mergedParent is false', () => {
+    const out = html(<BugDetailView detail={detail()} staff={false} commentBox={<div>COMMENT-BOX</div>} />);
+    expect(out).toContain('COMMENT-BOX');
+    expect(out).toContain('Total is off');
+    expect(out).not.toContain('was merged into this one');
   });
 });
 

@@ -32,6 +32,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 /** Read-only apart from the comment box (R9). Pure, so it renders in a static test. */
 export function BugDetailView({ detail, staff, commentBox }: { detail: BugItemDetail; staff: boolean; commentBox?: ReactNode }) {
   const i = detail.item;
+  // A7: someone whose own report was merged into this row sees a summary only; the server withholds the rest.
+  if (i.mergedParent) {
+    return (
+      <Stack spacing={2}>
+        <Typography variant="h5">{i.name}</Typography>
+        <Stack direction="row" spacing={1} alignItems="center"><StatusChip value={i.status} /></Stack>
+        <Field label="Occurrences">{String(i.occurrences)}</Field>
+        <Alert severity="info">Your report was merged into this one. Follow your own report for updates and comments.</Alert>
+      </Stack>
+    );
+  }
   return (
     <Stack spacing={2}>
       <Typography variant="h5">{i.name}</Typography>

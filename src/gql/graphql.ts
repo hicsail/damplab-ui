@@ -364,6 +364,7 @@ export type BugItem = {
   id: Scalars['ID']['output'];
   importance?: Maybe<BugSeverity>;
   isMine: Scalars['Boolean']['output'];
+  mergedParent: Scalars['Boolean']['output'];
   name: Scalars['String']['output'];
   notionUrl?: Maybe<Scalars['String']['output']>;
   occurrences: Scalars['Int']['output'];

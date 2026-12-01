@@ -23,13 +23,14 @@ export default function BugTable({ items, staff, onOpen }: { items: BugItem[]; s
                   onClick={(e) => { e.stopPropagation(); onOpen(i.id); }}>{i.name}</Link>
               </TableCell>
               <TableCell><StatusChip value={i.status} /></TableCell>
-              <TableCell><ImportanceChip value={i.importance} /></TableCell>
-              <TableCell>{i.type === 'FEATURE' ? 'Feature' : i.type === 'BUG' ? 'Bug' : '—'}</TableCell>
-              <TableCell>{i.areas.length ? i.areas.join(', ') : '—'}</TableCell>
-              <TableCell>{i.reporterName ?? '—'}</TableCell>
-              <TableCell>{formatBugDate(i.reportedOn)}</TableCell>
+              {/* A7: a merged parent shows name, status and occurrences; every other cell is withheld and reads as a dash. */}
+              <TableCell>{i.mergedParent ? '—' : <ImportanceChip value={i.importance} />}</TableCell>
+              <TableCell>{!i.mergedParent && i.type === 'FEATURE' ? 'Feature' : !i.mergedParent && i.type === 'BUG' ? 'Bug' : '—'}</TableCell>
+              <TableCell>{!i.mergedParent && i.areas?.length ? i.areas.join(', ') : '—'}</TableCell>
+              <TableCell>{(!i.mergedParent && i.reporterName) || '—'}</TableCell>
+              <TableCell>{i.mergedParent ? '—' : formatBugDate(i.reportedOn)}</TableCell>
               <TableCell align="right">{i.occurrences}</TableCell>
-              {staff && <TableCell>{i.canvasEnv ? ENV_LABEL[i.canvasEnv] : '—'}{i.canvasVersion ? ` · ${i.canvasVersion}` : ''}</TableCell>}
+              {staff && <TableCell>{i.mergedParent ? '—' : <>{i.canvasEnv ? ENV_LABEL[i.canvasEnv] : '—'}{i.canvasVersion ? ` · ${i.canvasVersion}` : ''}</>}</TableCell>}
             </TableRow>
           ))}
         </TableBody>

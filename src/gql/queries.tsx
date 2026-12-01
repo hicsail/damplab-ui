@@ -1419,7 +1419,7 @@ const BUG_ITEM_FIELDS = `
   owners { id name }
   reporterName reporterRole researchGroups epic userStory
   canvasEnv canvasVersion canvasUrl occurrences parentId subItemIds sourceBugId
-  reportedOn closedOn updatedAt notionUrl clickupUrl isMine canComment commentBlockedReason summary
+  reportedOn closedOn updatedAt notionUrl clickupUrl isMine mergedParent canComment commentBlockedReason summary
 `;
 
 export const GET_BUG_ITEMS = gql`

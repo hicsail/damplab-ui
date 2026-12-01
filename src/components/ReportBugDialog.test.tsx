@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ReportBugFields } from './ReportBugDialog';
+import { PasteArea, ReportBugFields } from './ReportBugDialog';
 import { emptyReportForm } from '../utils/bugReportForm';
 import { BugType } from '../gql/graphql';
 
@@ -37,5 +37,58 @@ describe('ReportBugFields', () => {
   it('shows the options error instead of silently presenting no Areas (F14)', () => {
     const out = text(<ReportBugFields optionsError="Notion is unavailable" form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
     expect(out).toContain('Could not load the Area choices: Notion is unavailable');
+  });
+});
+
+const PASTE_TEXT = 'Paste images or screen captures here (click, then ⌘V / Ctrl+V)';
+const pngPaste = () => {
+  const file = new File([new Uint8Array([1, 2, 3])], 'image.png', { type: 'image/png' });
+  return { clipboardData: { files: [file], items: [], getData: () => '' }, target: {}, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+};
+
+describe('PasteArea (A6)', () => {
+  it('is a focusable labelled button with a dashed border', () => {
+    const el = PasteArea({ disabled: false, onPasteFiles: () => undefined }) as React.ReactElement<any>;
+    expect(el.props.tabIndex).toBe(0);
+    expect(el.props.role).toBe('button');
+    expect(el.props['aria-label']).toBe(PASTE_TEXT);
+    const out = renderToStaticMarkup(<PasteArea disabled={false} onPasteFiles={() => undefined} />);
+    expect(decode(out)).toContain(PASTE_TEXT);
+    expect(out).toContain('tabindex="0"');
+    expect(out).not.toContain('aria-disabled="true"');
+  });
+  it('hands pasted images to the append path and swallows the event', () => {
+    const got: File[][] = [];
+    const el = PasteArea({ disabled: false, onPasteFiles: (f) => got.push(f) }) as React.ReactElement<any>;
+    const ev = pngPaste();
+    el.props.onPaste(ev);
+    expect(got).toHaveLength(1);
+    expect(got[0][0].name).toMatch(/^screenshot-\d{4}-\d{2}-\d{2}-\d{6}\.png$/);
+    expect(ev.preventDefault).toHaveBeenCalled();
+  });
+  it('ignores a paste with no image in it', () => {
+    const got: File[][] = [];
+    const el = PasteArea({ disabled: false, onPasteFiles: (f) => got.push(f) }) as React.ReactElement<any>;
+    el.props.onPaste({ clipboardData: { files: [], items: [], getData: () => 'hello' }, target: {}, preventDefault: vi.fn() });
+    expect(got).toHaveLength(0);
+  });
+  it('looks disabled and takes nothing while sending or after success', () => {
+    const got: File[][] = [];
+    const el = PasteArea({ disabled: true, onPasteFiles: (f) => got.push(f) }) as React.ReactElement<any>;
+    el.props.onPaste(pngPaste());
+    expect(got).toHaveLength(0);
+    expect(el.props['aria-disabled']).toBe(true);
+    expect(el.props.tabIndex).toBe(-1);
+  });
+});
+
+describe('options error (access-token race)', () => {
+  it('offers Retry on the alert', () => {
+    const out = renderToStaticMarkup(<ReportBugFields optionsError="No token found" onRetryOptions={() => undefined} form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
+    expect(out).toContain('Retry');
+  });
+  it('shows no Retry without a handler', () => {
+    const out = renderToStaticMarkup(<ReportBugFields optionsError="x" form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
+    expect(out).not.toContain('Retry');
   });
 });

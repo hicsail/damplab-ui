@@ -5,7 +5,7 @@ import { formatBugDate, applyBugFilters, facetValues, filtersToParams, groupBySt
 const item = (id: string, over: Partial<BugItem> = {}): BugItem => ({
   id, name: `Item ${id}`, status: BugStatus.Open, type: BugType.Bug, importance: BugSeverity.Minor, areas: ['Jobs'], subAreas: [], owners: [],
   reporterName: 'Pat', reporterRole: 'Client', researchGroups: [], canvasEnv: CanvasEnv.Staging, canvasVersion: 'v0.10.0', occurrences: 1,
-  subItemIds: [], reportedOn: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', isMine: false, canComment: true, summary: null, ...over
+  subItemIds: [], reportedOn: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', isMine: false, mergedParent: false, canComment: true, summary: null, ...over
 });
 const items = [
   item('a', { name: 'Invoice total wrong', importance: BugSeverity.Major, reportedOn: '2026-11-03T00:00:00Z', owners: [{ id: 'u', name: 'Dana' }] }),

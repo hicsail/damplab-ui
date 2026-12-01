@@ -12,4 +12,14 @@ describe('BugTable (F10)', () => {
     const out = renderToStaticMarkup(<BugTable items={[item]} staff={false} onOpen={() => undefined} />);
     expect(out).toMatch(/<button[^>]*type="button"[^>]*>Invoice total wrong<\/button>/);
   });
+
+  it('shows a merged parent as name and status, with a dash for every withheld cell and no "null"', () => {
+    const merged = { ...item, mergedParent: true, importance: null, type: null, areas: [], reporterName: null, reportedOn: null, occurrences: 4 } as unknown as BugItem;
+    const out = renderToStaticMarkup(<BugTable items={[merged]} staff onOpen={() => undefined} />);
+    expect(out).toContain('Invoice total wrong');
+    expect(out).toContain('In progress');
+    expect(out).not.toContain('null');
+    expect(out).not.toContain('undefined');
+    expect(out).toContain('>4<');
+  });
 });

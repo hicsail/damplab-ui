@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import Keycloak from "keycloak-js";
+import { createAccessTokenGetter } from '../utils/accessToken';
 import { CustomerCategory, deriveCustomerCategory, isExternalCustomerClaims, isInternalCustomerClaims } from "../utils/customerCategory";
 
 export interface UserContextProps {
@@ -123,18 +124,8 @@ const keycloak = new Keycloak({
   clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID,
 });
 
-async function getAccessToken() : Promise<string | undefined> {
-  if (!keycloak.authenticated) {
-    return undefined;
-  }
-  try {
-    await keycloak.updateToken(30);
-  } catch (error) {
-    const e = error as { name?: string; message?: string } | null;
-    console.error(`Failed to refresh token: ${e?.name}: ${e?.message}`);
-  }
-  return keycloak.token;
-}
+const tokens = createAccessTokenGetter(keycloak);
+const getAccessToken = tokens.getAccessToken;
 
 
 /** When true, skip Keycloak and act as a logged-in staff user (for local dev with backend DISABLE_AUTH=true). */
@@ -209,6 +200,7 @@ async function initKeycloak(): Promise<UserProps | null> {
       onLoad: "check-sso",
       silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
     });
+    tokens.remember(); // the token init just obtained, in case the session check clears it before the first request
     const roles: string[] = keycloak.realmAccess?.roles ?? [];
     const groups: string[] = Array.isArray((keycloak.tokenParsed as any)?.groups)
       ? ((keycloak.tokenParsed as any).groups as string[])

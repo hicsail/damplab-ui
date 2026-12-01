@@ -20,14 +20,47 @@ import { filesFromClipboard } from '../utils/pastedFiles';
 
 type Errors = Partial<Record<keyof ReportForm, string>>;
 
+export const PASTE_AREA_TEXT = 'Paste images or screen captures here (click, then ⌘V / Ctrl+V)';
+
+/** A focusable target for screenshot paste (A6). Clicking it focuses it, so the next ⌘V / Ctrl+V lands here. */
+export function PasteArea({ disabled, onPasteFiles, existingNames = [] }: { disabled: boolean; onPasteFiles: (files: File[]) => void; existingNames?: readonly string[] }) {
+  return (
+    <Box
+      tabIndex={disabled ? -1 : 0}
+      role="button"
+      aria-label={PASTE_AREA_TEXT}
+      aria-disabled={disabled}
+      onPaste={(e: ClipboardEvent) => {
+        if (disabled) return;
+        const pasted = filesFromClipboard(e.clipboardData, new Date(), existingNames, e.target);
+        if (!pasted.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onPasteFiles(pasted);
+      }}
+      sx={{
+        mt: 1, p: 2, textAlign: 'center', border: '2px dashed', borderColor: 'divider', borderRadius: 1, color: 'text.secondary',
+        cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1,
+        '&:focus-visible, &:focus': disabled ? undefined : { outline: '2px solid', outlineColor: 'primary.main', borderColor: 'primary.main' }
+      }}
+    >
+      <Typography variant="body2">{PASTE_AREA_TEXT}</Typography>
+    </Box>
+  );
+}
+
 /** The form body, separated from Apollo so it renders in a static test (R2 field order). */
-export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot, optionsError, disabled }: { disabled?: boolean; optionsError?: string | null; filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
+export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot, optionsError, onRetryOptions, disabled }: { onRetryOptions?: () => void; disabled?: boolean; optionsError?: string | null; filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
   const choices = IMPORTANCE_CHOICES[(form.type || BugType.Bug) as BugType];
   return (
     <Stack spacing={2}>
       <fieldset disabled={disabled} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
       <Stack spacing={2}>
-      {optionsError && <Alert severity="warning">Could not load the Area choices: {optionsError}</Alert>}
+      {optionsError && (
+        <Alert severity="warning" action={onRetryOptions ? <Button color="inherit" size="small" onClick={onRetryOptions}>Retry</Button> : undefined}>
+          Could not load the Area choices: {optionsError}
+        </Alert>
+      )}
       <FormControl error={!!errors.type} required>
         <FormLabel>Type</FormLabel>
         <RadioGroup row value={form.type} onChange={(e) => onChange({ type: e.target.value as BugType })}>
@@ -68,7 +101,8 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
   const apollo = useApolloClient();
   // Drafts are per account so a shared browser never shows one user's draft to another. No sub (not signed in): one shared "anonymous" key.
   const sub = useContext(UserContext)?.userProps?.subject || 'anonymous';
-  const { data, error: optionsError } = useQuery(GET_BUG_FORM_OPTIONS, { skip: !open });
+  // Asked again on every open: an error from an earlier ask (a request that left before the sign-in token was ready) must not stick.
+  const { data, error: optionsError, refetch: refetchOptions } = useQuery(GET_BUG_FORM_OPTIONS, { skip: !open, fetchPolicy: 'cache-and-network', notifyOnNetworkStatusChange: true });
   const [reportBug] = useMutation(REPORT_BUG);
   const [createUploadUrls] = useMutation(CREATE_BUG_ATTACHMENT_UPLOAD_URLS);
   const [addAttachments] = useMutation(ADD_BUG_ATTACHMENTS);
@@ -112,6 +146,8 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
     e.preventDefault();
     addFiles(pasted);
   };
+  // The paste area appends through the same rules; its own handler stops the event, so the dialog-level paste never sees it twice.
+  const pasteIntoArea = (pasted: File[]) => { if (!done && !submitting) addFiles(pasted); };
 
   const startFresh = () => {
     clearDraft(sub);
@@ -168,13 +204,14 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
           <Alert severity="success">Thanks — your report was sent. You can follow it on the Bugs page; we'll let you know when it's resolved.</Alert>
         ) : (
           <Stack spacing={2}>
-            <ReportBugFields disabled={submitting} optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={updateForm}
+            <ReportBugFields disabled={submitting} optionsError={optionsError ? formatGqlError(optionsError, 'the form options are unavailable.') : null} onRetryOptions={() => { refetchOptions().catch(() => undefined); }} form={form} errors={errors} areas={options?.areas ?? []} subAreas={options?.subAreas ?? []} onChange={updateForm}
               filesSlot={(
                 <Box>
                 <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />}>
                   Attach files (optional)
                   <input type="file" hidden multiple onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
                 </Button>
+                <PasteArea disabled={submitting || done} onPasteFiles={pasteIntoArea} existingNames={files.map((f) => f.name)} />
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                   Up to {MAX_REPORT_FILES}, each under {formatBytes(maxBytes)}. No programs or scripts. You can also paste screenshots.
                 </Typography>
