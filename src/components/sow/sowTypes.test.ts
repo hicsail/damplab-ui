@@ -753,7 +753,8 @@ describe('linePriceKeystroke (F21)', () => {
   const starts: [string, typeof pcr, SowLineOverrideList][] = [
     ['catalog 12.5', catalog12, []],
     ['edited to 7 over catalog 12.5', catalog12, [{ nodeId: NODE, unitCost: 7 }]],
-    ['catalog unit 0', catalog0, []]
+    ['catalog unit 0', catalog0, []],
+    ['edited to 7 over catalog 0', catalog0, [{ nodeId: NODE, unitCost: 7 }]]
   ];
 
   describe.each(starts)('on a line at %s', (_name, base, start) => {
