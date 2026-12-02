@@ -21,6 +21,8 @@ import {
   cloneVersionDocument,
   displayedVersion,
   linkedForDisplay,
+  loadedWorkingInputs,
+  workingInputsFor,
   editorDiff,
   editorIsReadOnly,
   nextSowAction,
@@ -28,7 +30,7 @@ import {
   revertAction,
   viewingAfterDirtyChange
 } from './sowEditorView';
-import { SowEditorState, SowField, SowVersionInputs, feeScheduleIsStale, feeScheduleLivePatch, feeScheduleNeedsNodeIds, sowStatusLabel, statusColor, toInputsPayload, versionDisplayLabel, nextSentVersionLabel, withLinkedNodeIds, withPeriodDragKeys } from './sowTypes';
+import { SowEditorState, SowField, SowVersionInputs, feeScheduleIsStale, feeScheduleLivePatch, feeScheduleNeedsNodeIds, sowStatusLabel, statusColor, toInputsPayload, versionDisplayLabel, nextSentVersionLabel } from './sowTypes';
 
 /**
  * Staff editor for the SOW document.
@@ -173,13 +175,7 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
     if (!currentVersion) return;
     const loadedFields = [...currentVersion.fields].sort((a, b) => a.order - b.order);
     // Link old lines to their job steps for display (A1, D11); the ids are never sent, so this never dirties the editor.
-    const loadedInputs = withPeriodDragKeys(withLinkedNodeIds({
-      ...currentVersion.inputs,
-      periods: currentVersion.inputs.periods ?? [],
-      services: currentVersion.inputs.services ?? [],
-      adjustments: currentVersion.inputs.adjustments ?? [],
-      lineOverrides: currentVersion.inputs.lineOverrides ?? []
-    }, sow?.liveServices));
+    const loadedInputs = loadedWorkingInputs(currentVersion.inputs, sow?.liveServices);
     snapshotRef.current = { fields: loadedFields, inputs: loadedInputs };
     setBaseVersion(currentVersion.versionNumber);
     setBaseline(null);
@@ -188,7 +184,7 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
     const stored = key ? readLocalDraft(key) : null;
     if (stored) {
       setFields(mergeDraftOntoFresh(stored.fields, loadedFields));
-      const draftInputs = withPeriodDragKeys(withLinkedNodeIds(stored.inputs, sow?.liveServices));
+      const draftInputs = workingInputsFor(stored.inputs, sow?.liveServices);
       setInputs(draftInputs);
       setNote(stored.note);
       setViewing(UNSAVED_VIEW);
@@ -471,7 +467,7 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
     if (dirty && !window.confirm(`Replace your unsaved edits with version ${versionDisplayLabel(source)}?`)) return;
     const copy = cloneVersionDocument(source);
     setFields([...copy.fields].sort((a, b) => a.order - b.order));
-    setInputs(withPeriodDragKeys(withLinkedNodeIds(copy.inputs, sow?.liveServices)));
+    setInputs(workingInputsFor(copy.inputs, sow?.liveServices));
     setRefreshFeeSchedule(false);
     setViewing(UNSAVED_VIEW);
     setBaseline(null);

@@ -5,7 +5,10 @@ import {
   isOverriddenLine,
   lineOverridePatch,
   linePriceEditability,
+  lineCatalogUnit,
+  linePriceEdit,
   linkLineNodeIds,
+  parseLinePriceText,
   pairLiveLines,
   setLineOverride,
   withLinkedNodeIds,
@@ -654,9 +657,76 @@ describe('an old SOW opened in the editor (A2)', () => {
 });
 
 describe('isOverriddenLine', () => {
+  it('keys on catalogCost alone', () => {
+    expect(isOverriddenLine({ catalogCost: 5 })).toBe(true);
+    expect(isOverriddenLine({ catalogUnitCost: 5 } as any)).toBe(false);
+  });
   it('is true only for a line carrying the catalog price it replaced', () => {
     expect(isOverriddenLine(applyLineOverrides([pcr], [{ nodeId: 'node-1', unitCost: 40 }])[0])).toBe(true);
-    expect(isOverriddenLine({ ...pcr, catalogUnitCost: null })).toBe(false);
+    expect(isOverriddenLine({ ...pcr, catalogCost: null })).toBe(false);
     expect(isOverriddenLine(null)).toBe(false);
+  });
+});
+
+describe('override then reset is byte-exact (F9)', () => {
+  const noUnit = { serviceId: 'svc-c', nodeId: 'node-3', name: 'Bare', description: '', cost: 75, multiplier: 3 };
+  it.each([['with unitCost', pcr], ['without unitCost', noUnit]])('round-trips a line %s', (_n, line) => {
+    const set = [{ nodeId: line.nodeId, unitCost: 10 }];
+    const overridden = applyLineOverrides([line as any], set);
+    expect(overridden[0]).toMatchObject({ unitCost: 10, catalogCost: line.cost });
+    expect(applyLineOverrides(overridden, [])).toStrictEqual([line]);
+  });
+  it('keeps catalogUnitCost absent when the line had none, and the base through re-applying', () => {
+    const once = applyLineOverrides([noUnit as any], [{ nodeId: 'node-3', unitCost: 10 }]);
+    expect('catalogUnitCost' in once[0]).toBe(false);
+    expect(once[0].catalogCost).toBe(75);
+    const again = applyLineOverrides(once, [{ nodeId: 'node-3', unitCost: 20 }]);
+    expect(again[0]).toMatchObject({ unitCost: 20, cost: 60, catalogCost: 75 });
+    expect('catalogUnitCost' in again[0]).toBe(false);
+    expect(applyLineOverrides(again, [{ nodeId: 'node-3', unitCost: 20 }])).toStrictEqual(again);
+    expect(applyLineOverrides(again, [])).toStrictEqual([noUnit]);
+  });
+  it('a catalog-less edited line falls back to catalogCost for its catalog unit', () => {
+    const [edited] = applyLineOverrides([noUnit as any], [{ nodeId: 'node-3', unitCost: 10 }]);
+    expect(lineCatalogUnit(edited)).toBe(75);
+    expect(lineCatalogUnit(pcr)).toBe(50);
+  });
+});
+
+describe('line price list order (F13)', () => {
+  const two = [{ nodeId: 'node-1', unitCost: 40 }, { nodeId: 'node-2', unitCost: 15 }];
+  const json = (o: typeof two): string => JSON.stringify(toInputsPayload({ lineOverrides: o } as any));
+  it('replaces an existing entry in place and appends a new one', () => {
+    expect(setLineOverride(two, 'node-1', 41)).toEqual([{ nodeId: 'node-1', unitCost: 41 }, two[1]]);
+    expect(setLineOverride(two, 'node-3', 9).map((o) => o.nodeId)).toEqual(['node-1', 'node-2', 'node-3']);
+  });
+  it('typing the first price back leaves the payload equal to the original', () => {
+    expect(json(setLineOverride(setLineOverride(two, 'node-1', 41), 'node-1', 40))).toBe(json(two));
+  });
+  it('resetting a price and typing it back leaves the payload equal', () => {
+    expect(json(setLineOverride(setLineOverride(two, 'node-1', null), 'node-1', 40))).toBe(json(two));
+  });
+  it('sends the list sorted by node id', () => {
+    expect(toInputsPayload({ lineOverrides: [two[1], two[0]] } as any).lineOverrides).toEqual(two);
+  });
+});
+
+describe('parseLinePriceText (F5)', () => {
+  it.each(['', '  ', '-', 'abc', '-1', '1e999', '1e307', '12abc'])('refuses %j', (t) => expect(parseLinePriceText(t)).toBeNull());
+  it.each([['12.', 12], ['0', 0], ['-0', 0], ['39.999', 40], ['.5', 0.5], ['1e2', 100]])('reads %j as %d', (t, n) => expect(parseLinePriceText(t)).toBe(n));
+});
+
+describe('linePriceEdit (F14)', () => {
+  it('is Reset (null) for the catalog unit to the cent, on an unedited and an edited line', () => {
+    expect(linePriceEdit(pcr, 50)).toBeNull();
+    expect(linePriceEdit(pcr, 50.004)).toBeNull();
+    expect(linePriceEdit(pcr, 40)).toBe(40);
+    const [edited] = applyLineOverrides([pcr], [{ nodeId: 'node-1', unitCost: 40 }]);
+    expect(linePriceEdit(edited, 50)).toBeNull();
+    expect(linePriceEdit(edited, 40.5)).toBe(40.5);
+  });
+  it('compares against catalogCost when an edited line has no catalog unit price', () => {
+    const [edited] = applyLineOverrides([{ ...pcr, unitCost: undefined, cost: 75 } as any], [{ nodeId: 'node-1', unitCost: 10 }]);
+    expect(linePriceEdit(edited, 75)).toBeNull();
   });
 });

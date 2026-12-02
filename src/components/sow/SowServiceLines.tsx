@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, FormControlLabel, InputAdornment, Switch, TextField, Typography } from '@mui/material';
 import {
   SowVersionInputs,
@@ -7,8 +7,11 @@ import {
   formatCurrency,
   formatMultiplier,
   isOverriddenLine,
+  lineCatalogUnit,
   lineOverridePatch,
+  linePriceEdit,
   linePriceEditability,
+  parseLinePriceText,
   pairLiveLines,
   serviceMultiplier,
   serviceUnitCost,
@@ -24,6 +27,50 @@ export interface SowServiceLinesProps {
   liveServices?: SowVersionService[] | null;
   disabled?: boolean;
   onChange: (patch: Partial<SowVersionInputs>) => void;
+}
+
+/**
+ * The unit-price box. While it has focus its raw text is authoritative (so "", "-" and "12." stay on
+ * screen); a price is committed only when the text parses to a usable number, and one equal to the
+ * catalog unit commits as null (Reset). On blur, or when the price changes from outside (Reset,
+ * Recalculate), it shows the line's current unit price again.
+ */
+function LinePriceField({ line, unitCost, disabled, helperText, onCommit }: {
+  line: SowVersionService;
+  unitCost: number;
+  disabled?: boolean;
+  helperText?: string;
+  onCommit: (value: number | null) => void;
+}): React.JSX.Element {
+  const [text, setText] = useState<string | null>(null);
+  // The unit price this field's own typing last produced; a different price arriving means an outside change.
+  const own = useRef<number | null>(null);
+  useEffect(() => {
+    if (own.current !== unitCost) setText(null);
+  }, [unitCost]);
+  return (
+    <TextField
+      size="small"
+      type="text"
+      label="Unit price"
+      value={text ?? String(unitCost)}
+      disabled={disabled}
+      helperText={helperText}
+      InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }}
+      inputProps={{ inputMode: 'decimal', 'aria-label': `Unit price for ${line.name}` }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        const value = parseLinePriceText(raw);
+        if (value === null) return;
+        const edit = linePriceEdit(line, value);
+        own.current = edit ?? lineCatalogUnit(line);
+        onCommit(edit);
+      }}
+      onBlur={() => setText(null)}
+      sx={{ mb: 0.5, width: 140 }}
+    />
+  );
 }
 
 /** Presentational: the switch state is a prop, so both states render under renderToStaticMarkup. */
@@ -68,17 +115,12 @@ export function SowServiceLines({
             </Box>
             <Box sx={{ textAlign: 'right', minWidth: 180 }}>
               {editing && editability !== 'equipment' && (
-                <TextField
-                  size="small"
-                  type="number"
-                  label="Unit price"
-                  value={unitCost}
+                <LinePriceField
+                  line={s}
+                  unitCost={unitCost}
                   disabled={disabled || editability === 'needs-recalculate'}
                   helperText={editability === 'needs-recalculate' ? 'Recalculate to edit this price' : undefined}
-                  InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }}
-                  inputProps={{ min: 0, step: 'any', 'aria-label': `Unit price for ${s.name}` }}
-                  onChange={(e) => setPrice(s.nodeId!, Math.max(0, Number(e.target.value) || 0))}
-                  sx={{ mb: 0.5, width: 140 }}
+                  onCommit={(value) => setPrice(s.nodeId!, value)}
                 />
               )}
               {editing && editability === 'equipment' && (
@@ -96,7 +138,7 @@ export function SowServiceLines({
               )}
               {editing && edited && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                  {`Catalog: ${formatCurrency(Number(s.catalogUnitCost))} / unit`}{' '}
+                  {`Catalog: ${formatCurrency(lineCatalogUnit(s))} / unit`}{' '}
                   <Button size="small" disabled={disabled} onClick={() => setPrice(s.nodeId!, null)}>
                     Reset
                   </Button>

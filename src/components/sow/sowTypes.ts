@@ -404,7 +404,10 @@ export function toInputsPayload(inputs: SowVersionInputs, refreshFeeSchedule = f
     // the server reads them off the SOW on save (sow-version.service.ts
     // deriveInputs), so anything sent from here would be ignored at best and
     // stale at worst.
-    lineOverrides: (inputs.lineOverrides ?? []).map((o) => ({ nodeId: o.nodeId, unitCost: Number(o.unitCost) || 0 })),
+    // Sorted by node id, as the server stores it, so an unchanged list compares equal whatever order it was typed in.
+    lineOverrides: (inputs.lineOverrides ?? [])
+      .map((o) => ({ nodeId: o.nodeId, unitCost: Number(o.unitCost) || 0 }))
+      .sort((a, b) => (a.nodeId < b.nodeId ? -1 : a.nodeId > b.nodeId ? 1 : 0)),
     adjustments: (inputs.adjustments ?? []).map((a) => ({
       type: a.type,
       description: a.description ?? '',
@@ -556,9 +559,9 @@ export function feeScheduleLivePatch(inputs: SowVersionInputs, liveServices: Sow
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-/** True for a line whose price was edited on this SOW (it carries the catalog price it replaced). */
-export function isOverriddenLine(line: Pick<SowVersionService, 'catalogUnitCost'> | null | undefined): boolean {
-  return line?.catalogUnitCost != null;
+/** True for a line whose price was edited on this SOW. An edited line always carries `catalogCost`; `catalogUnitCost` is absent when the line stored no unit price. */
+export function isOverriddenLine(line: Pick<SowVersionService, 'catalogCost'> | null | undefined): boolean {
+  return line?.catalogCost != null;
 }
 
 /**
@@ -574,28 +577,57 @@ export function applyLineOverrides(lines: SowVersionService[] | null | undefined
 
   return (lines ?? []).map((line) => {
     const overridden = isOverriddenLine(line);
-    const baseUnit = line.catalogUnitCost ?? line.unitCost ?? line.cost;
-    const baseTotal = line.catalogCost ?? line.cost;
+    // On an edited line the current unitCost is the override, so the base is the catalog pair (the unit one maybe absent).
+    const baseUnit = overridden ? line.catalogUnitCost : line.unitCost;
+    const baseTotal = overridden ? line.catalogCost : line.cost;
     const price = line.nodeId != null ? byNode.get(line.nodeId) : undefined;
 
     if (price !== undefined && !isEquipmentLineDescription(line.description)) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { catalogUnitCost, catalogCost, ...rest } = line;
-      return { ...rest, catalogUnitCost: baseUnit, catalogCost: baseTotal, unitCost: price, cost: round2(price * serviceMultiplier(line)) };
+      return { ...rest, ...(baseUnit != null ? { catalogUnitCost: baseUnit } : {}), catalogCost: baseTotal, unitCost: price, cost: round2(price * serviceMultiplier(line)) };
     }
     if (overridden) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { catalogUnitCost, catalogCost, ...rest } = line;
-      return { ...rest, unitCost: baseUnit, cost: baseTotal };
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { catalogUnitCost, catalogCost, unitCost, ...rest } = line;
+      return { ...rest, ...(baseUnit != null ? { unitCost: baseUnit } : {}), cost: baseTotal } as SowVersionService;
     }
     return line;
   });
 }
 
-/** Adds, replaces or (with null) removes one step's price. Rounds to the cent. */
+/** Adds (appended), replaces (in place) or, with null, removes one step's price. Rounds to the cent. */
 export function setLineOverride(overrides: SowLineOverride[] | null | undefined, nodeId: string, unitCost: number | null): SowLineOverride[] {
-  const rest = (overrides ?? []).filter((o) => o.nodeId !== nodeId);
-  return unitCost == null ? rest : [...rest, { nodeId, unitCost: round2(unitCost) }];
+  const list = overrides ?? [];
+  if (unitCost == null) return list.filter((o) => o.nodeId !== nodeId);
+  const next = { nodeId, unitCost: round2(unitCost) };
+  return list.some((o) => o.nodeId === nodeId) ? list.map((o) => (o.nodeId === nodeId ? next : o)) : [...list, next];
+}
+
+/**
+ * What typed text means as a line price: a number of zero or more whose cent value is finite, else
+ * null (empty, "-", non-numeric, negative, 1e999, or one that overflows once rounded). Null means
+ * "leave the price as it was".
+ */
+export function parseLinePriceText(text: string): number | null {
+  const t = text.trim();
+  if (t === '') return null;
+  const n = Number(t);
+  if (!Number.isFinite(n)) return null;
+  const r = round2(n);
+  return Number.isFinite(r) && r >= 0 ? r + 0 : null;
+}
+
+/** The unit price a line is priced at when it has no edited price: what Reset would restore. */
+export function lineCatalogUnit(line: Pick<SowVersionService, 'unitCost' | 'cost' | 'catalogUnitCost' | 'catalogCost'>): number {
+  // Same fallback as serviceUnitCost, for an edited line that stored no unit price.
+  return isOverriddenLine(line) ? Number(line.catalogUnitCost ?? line.catalogCost) || 0 : serviceUnitCost(line);
+}
+
+/** What a typed price does to the list: the price to store, or null (Reset) when it equals the catalog unit to the cent. */
+export function linePriceEdit(line: Pick<SowVersionService, 'unitCost' | 'cost' | 'catalogUnitCost' | 'catalogCost'>, value: number): number | null {
+  return round2(value) === round2(lineCatalogUnit(line)) ? null : round2(value);
 }
 
 /** One patch for a price edit: the list, the repriced lines, and the totals they add up to. */

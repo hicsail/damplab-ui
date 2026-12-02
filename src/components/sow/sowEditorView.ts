@@ -1,5 +1,5 @@
 import { diffVersions, VersionDiff } from '../../utils/sowDiff';
-import { blockerStep, repairBlockers, SowActionGate, SowField, SowStatus, SowVersion, SowVersionInputs, SowVersionService, withLinkedNodeIds, type DocumentBlocker } from './sowTypes';
+import { blockerStep, repairBlockers, SowActionGate, SowField, SowStatus, SowVersion, SowVersionInputs, SowVersionService, withLinkedNodeIds, withPeriodDragKeys, type DocumentBlocker } from './sowTypes';
 
 /** Client-only working copy — never persisted as a version number. */
 export const UNSAVED_VIEW = 'unsaved' as const;
@@ -134,6 +134,23 @@ export function revertAction(opts: {
     return { kind: 'restore-signed' };
   }
   return { kind: 'replace-unsaved' };
+}
+
+/**
+ * The working inputs for a document the editor just took in: the loaded version, a restored local draft
+ * or a version copied for Revert. Linked to the job's steps (A1, D11) and given drag keys. Services are
+ * never sent, so linking never makes the editor dirty.
+ */
+export function workingInputsFor(inputs: SowVersionInputs, liveServices?: SowVersionService[] | null): SowVersionInputs {
+  return withPeriodDragKeys(withLinkedNodeIds(inputs, liveServices));
+}
+
+/** The inputs the editor snapshots, and compares "dirty" against, when a version loads. */
+export function loadedWorkingInputs(inputs: SowVersionInputs, liveServices?: SowVersionService[] | null): SowVersionInputs {
+  return workingInputsFor(
+    { ...inputs, periods: inputs.periods ?? [], services: inputs.services ?? [], adjustments: inputs.adjustments ?? [], lineOverrides: inputs.lineOverrides ?? [] },
+    liveServices
+  );
 }
 
 export function cloneVersionDocument(source: SowVersion): { fields: SowField[]; inputs: SowVersionInputs } {
