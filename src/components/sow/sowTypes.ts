@@ -607,14 +607,15 @@ export function setLineOverride(overrides: SowLineOverride[] | null | undefined,
 
 /**
  * What typed text means as a line price: a number of zero or more whose cent value is finite, else
- * null (empty, "-", non-numeric, negative, 1e999, or one that overflows once rounded). Null means
- * "leave the price as it was".
+ * null (empty, "-", non-numeric, any negative even one that rounds to zero, 1e999, or one that
+ * overflows once rounded). Null means "leave the price as it was". Twin of the server's
+ * normalizeLineOverrides check.
  */
 export function parseLinePriceText(text: string): number | null {
   const t = text.trim();
   if (t === '') return null;
   const n = Number(t);
-  if (!Number.isFinite(n)) return null;
+  if (!Number.isFinite(n) || n < 0) return null;
   const r = round2(n);
   return Number.isFinite(r) && r >= 0 ? r + 0 : null;
 }

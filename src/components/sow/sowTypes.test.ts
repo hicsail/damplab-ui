@@ -712,8 +712,9 @@ describe('line price list order (F13)', () => {
 });
 
 describe('parseLinePriceText (F5)', () => {
-  it.each(['', '  ', '-', 'abc', '-1', '1e999', '1e307', '12abc'])('refuses %j', (t) => expect(parseLinePriceText(t)).toBeNull());
+  it.each(['', '  ', '-', 'abc', '-1', '-0.004', '-0.005', '1e999', '1e307', '12abc'])('refuses %j', (t) => expect(parseLinePriceText(t)).toBeNull());
   it.each([['12.', 12], ['0', 0], ['-0', 0], ['39.999', 40], ['.5', 0.5], ['1e2', 100]])('reads %j as %d', (t, n) => expect(parseLinePriceText(t)).toBe(n));
+  it.each(['0', '-0'])('reads %j as +0, never -0 (F20)', (t) => expect(Object.is(parseLinePriceText(t), 0)).toBe(true));
 });
 
 describe('linePriceEdit (F14)', () => {
