@@ -2222,6 +2222,9 @@ export const SOW_VERSION_FIELDS = gql`
         multiplier
         runCount
         category
+        nodeId
+        catalogUnitCost
+        catalogCost
         pricingDetails {
           label
           quantity
@@ -2237,6 +2240,10 @@ export const SOW_VERSION_FIELDS = gql`
         multiplier
         category
         reason
+      }
+      lineOverrides {
+        nodeId
+        unitCost
       }
     }
   }
@@ -2262,6 +2269,9 @@ export const GET_SOW_EDITOR_STATE = gql`
         multiplier
         runCount
         category
+        nodeId
+        catalogUnitCost
+        catalogCost
         pricingDetails {
           label
           quantity
