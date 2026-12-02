@@ -54,16 +54,16 @@ export function baselineAfterViewingChange(baseline: number | null, viewing: Sow
   return baseline;
 }
 
-/**
- * The document the staff member is looking at. Unsaved is the current version
- * with the working fields/inputs swapped in, so a diff against the last saved
- * copy (same version number) still has two distinct field lists.
- */
 /** The current saved version with its lines linked to the job's steps for display (A1, D11). Never sent. */
 export function linkedForDisplay(version: SowVersion, liveServices?: SowVersionService[] | null): SowVersion {
   return { ...version, inputs: withLinkedNodeIds(version.inputs, liveServices) };
 }
 
+/**
+ * The document the staff member is looking at. Unsaved is the current version
+ * with the working fields/inputs swapped in, so a diff against the last saved
+ * copy (same version number) still has two distinct field lists.
+ */
 export function displayedVersion(
   viewing: SowViewing,
   history: SowVersion[],

@@ -589,7 +589,6 @@ export function applyLineOverrides(lines: SowVersionService[] | null | undefined
     }
     if (overridden) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { catalogUnitCost, catalogCost, unitCost, ...rest } = line;
       return { ...rest, ...(baseUnit != null ? { unitCost: baseUnit } : {}), cost: baseTotal } as SowVersionService;
     }
