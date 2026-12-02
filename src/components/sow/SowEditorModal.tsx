@@ -20,6 +20,7 @@ import {
   baselineAfterViewingChange,
   cloneVersionDocument,
   displayedVersion,
+  linkedForDisplay,
   editorDiff,
   editorIsReadOnly,
   nextSowAction,
@@ -267,9 +268,10 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
   }, [dirty, currentVersion]);
 
   const onScreen = useMemo(() => {
-    if (!currentVersion || viewing == null || !inputs) return currentVersion;
-    return displayedVersion(viewing, history, currentVersion, fields, inputs);
-  }, [viewing, history, currentVersion, fields, inputs]);
+    if (!currentVersion) return currentVersion;
+    if (viewing == null || !inputs) return linkedForDisplay(currentVersion, sow?.liveServices);
+    return displayedVersion(viewing, history, currentVersion, fields, inputs, sow?.liveServices);
+  }, [viewing, history, currentVersion, fields, inputs, sow?.liveServices]);
 
   const screenFields = useMemo(() => [...(onScreen?.fields ?? [])].sort((a, b) => a.order - b.order), [onScreen]);
 

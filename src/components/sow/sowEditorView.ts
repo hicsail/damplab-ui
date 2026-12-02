@@ -1,5 +1,5 @@
 import { diffVersions, VersionDiff } from '../../utils/sowDiff';
-import { blockerStep, repairBlockers, SowActionGate, SowField, SowStatus, SowVersion, SowVersionInputs, type DocumentBlocker } from './sowTypes';
+import { blockerStep, repairBlockers, SowActionGate, SowField, SowStatus, SowVersion, SowVersionInputs, SowVersionService, withLinkedNodeIds, type DocumentBlocker } from './sowTypes';
 
 /** Client-only working copy — never persisted as a version number. */
 export const UNSAVED_VIEW = 'unsaved' as const;
@@ -59,17 +59,25 @@ export function baselineAfterViewingChange(baseline: number | null, viewing: Sow
  * with the working fields/inputs swapped in, so a diff against the last saved
  * copy (same version number) still has two distinct field lists.
  */
+/** The current saved version with its lines linked to the job's steps for display (A1, D11). Never sent. */
+export function linkedForDisplay(version: SowVersion, liveServices?: SowVersionService[] | null): SowVersion {
+  return { ...version, inputs: withLinkedNodeIds(version.inputs, liveServices) };
+}
+
 export function displayedVersion(
   viewing: SowViewing,
   history: SowVersion[],
   current: SowVersion,
   workingFields: SowField[],
-  workingInputs: SowVersionInputs
+  workingInputs: SowVersionInputs,
+  liveServices?: SowVersionService[] | null
 ): SowVersion {
   if (viewing === UNSAVED_VIEW) {
     return { ...current, fields: workingFields, inputs: workingInputs };
   }
-  return history.find((v) => v.versionNumber === viewing) ?? current;
+  const saved = history.find((v) => v.versionNumber === viewing) ?? current;
+  // Only the current version is linked; a historic one is shown exactly as saved.
+  return saved.versionNumber === current.versionNumber ? linkedForDisplay(saved, liveServices) : saved;
 }
 
 /**

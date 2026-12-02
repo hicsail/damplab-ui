@@ -141,6 +141,24 @@ describe('displayedVersion', () => {
   });
 });
 
+describe('displayedVersion links old lines for display (A1, D11)', () => {
+  const line = (nodeId?: string) => ({ serviceId: 'svc-1', name: 'PCR', cost: 10, quantity: 1, ...(nodeId ? { nodeId } : {}) }) as any;
+  const live = [line('node-1')];
+  const current = version(1002, [field('scope', 'x')], { inputs: { ...emptyInputs(), services: [line()] } });
+  const older = version(1001, [field('scope', 'y')], { inputs: { ...emptyInputs(), services: [line()] } });
+
+  it('shows node ids on the current saved version while nothing is unsaved', () => {
+    const shown = displayedVersion(1002, [older, current], current, [], emptyInputs(), live);
+    expect(shown.inputs.services[0].nodeId).toBe('node-1');
+    expect(current.inputs.services[0].nodeId).toBeUndefined();
+  });
+
+  it('leaves a historic version untouched', () => {
+    const shown = displayedVersion(1001, [older, current], current, [], emptyInputs(), live);
+    expect(shown.inputs.services[0].nodeId).toBeUndefined();
+  });
+});
+
 describe('pdfSourceVersion', () => {
   it('uses a saved snapshot, never the Unsaved working copy', () => {
     const current = version(1002, [field('scope', 'saved text')]);
