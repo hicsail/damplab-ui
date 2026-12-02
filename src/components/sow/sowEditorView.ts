@@ -1,5 +1,5 @@
 import { diffVersions, VersionDiff } from '../../utils/sowDiff';
-import { blockerStep, repairBlockers, SowActionGate, SowField, SowStatus, SowVersion, SowVersionInputs, type DocumentBlocker } from './sowTypes';
+import { blockerStep, repairBlockers, SowActionGate, SowField, SowStatus, SowVersion, SowVersionInputs, SowVersionService, withLinkedNodeIds, withPeriodDragKeys, type DocumentBlocker } from './sowTypes';
 
 /** Client-only working copy — never persisted as a version number. */
 export const UNSAVED_VIEW = 'unsaved' as const;
@@ -54,6 +54,11 @@ export function baselineAfterViewingChange(baseline: number | null, viewing: Sow
   return baseline;
 }
 
+/** The current saved version with its lines linked to the job's steps for display (A1, D11). Never sent. */
+export function linkedForDisplay(version: SowVersion, liveServices?: SowVersionService[] | null): SowVersion {
+  return { ...version, inputs: withLinkedNodeIds(version.inputs, liveServices) };
+}
+
 /**
  * The document the staff member is looking at. Unsaved is the current version
  * with the working fields/inputs swapped in, so a diff against the last saved
@@ -64,12 +69,15 @@ export function displayedVersion(
   history: SowVersion[],
   current: SowVersion,
   workingFields: SowField[],
-  workingInputs: SowVersionInputs
+  workingInputs: SowVersionInputs,
+  liveServices?: SowVersionService[] | null
 ): SowVersion {
   if (viewing === UNSAVED_VIEW) {
     return { ...current, fields: workingFields, inputs: workingInputs };
   }
-  return history.find((v) => v.versionNumber === viewing) ?? current;
+  const saved = history.find((v) => v.versionNumber === viewing) ?? current;
+  // Only the current version is linked; a historic one is shown exactly as saved.
+  return saved.versionNumber === current.versionNumber ? linkedForDisplay(saved, liveServices) : saved;
 }
 
 /**
@@ -126,6 +134,23 @@ export function revertAction(opts: {
     return { kind: 'restore-signed' };
   }
   return { kind: 'replace-unsaved' };
+}
+
+/**
+ * The working inputs for a document the editor just took in: the loaded version, a restored local draft
+ * or a version copied for Revert. Linked to the job's steps (A1, D11) and given drag keys. Services are
+ * never sent, so linking never makes the editor dirty.
+ */
+export function workingInputsFor(inputs: SowVersionInputs, liveServices?: SowVersionService[] | null): SowVersionInputs {
+  return withPeriodDragKeys(withLinkedNodeIds(inputs, liveServices));
+}
+
+/** The inputs the editor snapshots, and compares "dirty" against, when a version loads. */
+export function loadedWorkingInputs(inputs: SowVersionInputs, liveServices?: SowVersionService[] | null): SowVersionInputs {
+  return workingInputsFor(
+    { ...inputs, periods: inputs.periods ?? [], services: inputs.services ?? [], adjustments: inputs.adjustments ?? [], lineOverrides: inputs.lineOverrides ?? [] },
+    liveServices
+  );
 }
 
 export function cloneVersionDocument(source: SowVersion): { fields: SowField[]; inputs: SowVersionInputs } {

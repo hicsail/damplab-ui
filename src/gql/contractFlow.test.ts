@@ -51,6 +51,17 @@ describe('job review GraphQL contracts', () => {
 });
 
 describe('SOW and activity GraphQL contracts', () => {
+  it('asks the staff editor for line identity, catalog figures and the line-price list (14)', () => {
+    const fragment = compact(SOW_VERSION_FIELDS);
+    expect(fragment).toMatch(/lineOverrides \{ nodeId unitCost \}/);
+    expect(fragment).toMatch(/services \{[^}]*\bnodeId\b[^}]*\bcatalogUnitCost\b[^}]*\bcatalogCost\b/);
+    expect(compact(GET_SOW_EDITOR_STATE)).toMatch(/liveServices \{[^}]*\bnodeId\b[^}]*\bcatalogUnitCost\b[^}]*\bcatalogCost\b/);
+  });
+
+  it('never asks for a catalog price in the customer\u2019s SOW query (14)', () => {
+    expect(compact(GET_SOW_BY_JOB_ID)).not.toMatch(/\bcatalogUnitCost\b|\bcatalogCost\b/);
+  });
+
   it('requests immutable job-source linkage on every full SOW version', () => {
     const fragment = compact(SOW_VERSION_FIELDS);
     // The version number identifies the accepted content exactly, since job

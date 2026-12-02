@@ -20,6 +20,9 @@ import {
   baselineAfterViewingChange,
   cloneVersionDocument,
   displayedVersion,
+  linkedForDisplay,
+  loadedWorkingInputs,
+  workingInputsFor,
   editorDiff,
   editorIsReadOnly,
   nextSowAction,
@@ -27,7 +30,7 @@ import {
   revertAction,
   viewingAfterDirtyChange
 } from './sowEditorView';
-import { SowEditorState, SowField, SowVersionInputs, feeScheduleIsStale, feeScheduleLivePatch, sowStatusLabel, statusColor, toInputsPayload, versionDisplayLabel, nextSentVersionLabel, withPeriodDragKeys } from './sowTypes';
+import { SowEditorState, SowField, SowVersionInputs, feeScheduleIsStale, feeScheduleLivePatch, feeScheduleNeedsNodeIds, sowStatusLabel, statusColor, toInputsPayload, versionDisplayLabel, nextSentVersionLabel } from './sowTypes';
 
 /**
  * Staff editor for the SOW document.
@@ -171,7 +174,8 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
   useEffect(() => {
     if (!currentVersion) return;
     const loadedFields = [...currentVersion.fields].sort((a, b) => a.order - b.order);
-    const loadedInputs = withPeriodDragKeys({ ...currentVersion.inputs, periods: currentVersion.inputs.periods ?? [], services: currentVersion.inputs.services ?? [], adjustments: currentVersion.inputs.adjustments ?? [] });
+    // Link old lines to their job steps for display (A1, D11); the ids are never sent, so this never dirties the editor.
+    const loadedInputs = loadedWorkingInputs(currentVersion.inputs, sow?.liveServices);
     snapshotRef.current = { fields: loadedFields, inputs: loadedInputs };
     setBaseVersion(currentVersion.versionNumber);
     setBaseline(null);
@@ -180,7 +184,7 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
     const stored = key ? readLocalDraft(key) : null;
     if (stored) {
       setFields(mergeDraftOntoFresh(stored.fields, loadedFields));
-      const draftInputs = withPeriodDragKeys(stored.inputs);
+      const draftInputs = workingInputsFor(stored.inputs, sow?.liveServices);
       setInputs(draftInputs);
       setNote(stored.note);
       setViewing(UNSAVED_VIEW);
@@ -260,9 +264,10 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
   }, [dirty, currentVersion]);
 
   const onScreen = useMemo(() => {
-    if (!currentVersion || viewing == null || !inputs) return currentVersion;
-    return displayedVersion(viewing, history, currentVersion, fields, inputs);
-  }, [viewing, history, currentVersion, fields, inputs]);
+    if (!currentVersion) return currentVersion;
+    if (viewing == null || !inputs) return linkedForDisplay(currentVersion, sow?.liveServices);
+    return displayedVersion(viewing, history, currentVersion, fields, inputs, sow?.liveServices);
+  }, [viewing, history, currentVersion, fields, inputs, sow?.liveServices]);
 
   const screenFields = useMemo(() => [...(onScreen?.fields ?? [])].sort((a, b) => a.order - b.order), [onScreen]);
 
@@ -353,9 +358,11 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
 
   const handleRecalculateFeeSchedule = useCallback(() => {
     if (!inputs || !sow?.liveServices) return;
-    // Recalc is an unsaved edit only when the job's figures actually differ.
-    // A no-op click must not dirty the buffer or block Countersign.
-    if (!feeScheduleIsStale(inputs, sow)) return;
+    // Recalc is an unsaved edit only when the job's figures differ, or when a
+    // line the A1 rule could not link still lacks its step id (D7). A no-op click
+    // dirties nothing and must not block Countersign. Adopting ids changes no
+    // figure, because the document is not out of date.
+    if (!feeScheduleIsStale(inputs, sow) && !feeScheduleNeedsNodeIds(inputs, sow)) return;
     patchInputs(feeScheduleLivePatch(inputs, sow.liveServices, sow.liveCustomerCategory));
     setRefreshFeeSchedule(true);
   }, [inputs, patchInputs, sow]);
@@ -460,7 +467,7 @@ export default function SowEditorModal({ open, onClose, jobId, jobName }: Props)
     if (dirty && !window.confirm(`Replace your unsaved edits with version ${versionDisplayLabel(source)}?`)) return;
     const copy = cloneVersionDocument(source);
     setFields([...copy.fields].sort((a, b) => a.order - b.order));
-    setInputs(withPeriodDragKeys(copy.inputs));
+    setInputs(workingInputsFor(copy.inputs, sow?.liveServices));
     setRefreshFeeSchedule(false);
     setViewing(UNSAVED_VIEW);
     setBaseline(null);

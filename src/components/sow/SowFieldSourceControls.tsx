@@ -15,10 +15,7 @@ import {
   SowPeriod,
   CUSTOMER_CATEGORY_OPTIONS,
   formatCurrency,
-  formatMultiplier,
   customerCategoryLabel,
-  serviceMultiplier,
-  serviceUnitCost,
   adjustmentDescriptionText,
   adjustmentLineAmount,
   adjustmentMultiplier,
@@ -27,7 +24,7 @@ import {
   sowTotals
 } from './sowTypes';
 import { sowDateToPickerValue, pickerValueToSowDate, todaySowDate, periodOfPerformanceDays, periodDays, periodEndSowDate, periodEndEdit, periodStartEdit, type PeriodDateEvent } from '../../utils/sowDateUtils';
-import { equipmentEstimateNote } from '../../utils/equipmentBilling';
+import SowServiceLinesEditor from './SowServiceLines';
 
 /**
  * The structured inputs behind each generated section, rendered inside the
@@ -440,38 +437,7 @@ export default function SowFieldSourceControls({ fieldKey, inputs, administrator
             </Typography>
           )}
 
-          <Typography variant="caption" sx={labelSx}>
-            Service costs — calculated from the job spec, never typed. This document keeps the figures it was written
-            with; Recalculate above pulls in the job&apos;s current ones. To change what it bills without touching the
-            job, add an adjustment below.
-          </Typography>
-          {feeServices.map((s, i) => {
-            const multiplier = serviceMultiplier(s);
-            const unitCost = serviceUnitCost(s);
-            const live = (liveServices ?? [])[i];
-            return (
-              <Box key={s.serviceId || i} sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1 }}>
-                <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap title={s.name}>
-                  {s.name}
-                </Typography>
-                <Box sx={{ textAlign: 'right', minWidth: 180 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                    {multiplier === 1 ? formatCurrency(s.cost) : `${formatCurrency(unitCost)} × ${formatMultiplier(multiplier)} = ${formatCurrency(s.cost)}`}
-                  </Typography>
-                  {equipmentEstimateNote(s.description) && (
-                    <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap', display: 'block' }}>
-                      {equipmentEstimateNote(s.description)}
-                    </Typography>
-                  )}
-                  {live && Number(live.cost) !== Number(s.cost) && (
-                    <Typography variant="caption" color="warning.main" sx={{ whiteSpace: 'nowrap' }}>
-                      Job now: {formatCurrency(Number(live.cost))}
-                    </Typography>
-                  )}
-                </Box>
-              </Box>
-            );
-          })}
+          <SowServiceLinesEditor inputs={inputs} liveServices={liveServices} disabled={disabled} onChange={onChange} />
 
           <Divider sx={{ my: 1.5 }} />
 

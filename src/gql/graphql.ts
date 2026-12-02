@@ -3190,6 +3190,10 @@ export type SowResourcesInput = {
 /** Service included in a Statement of Work */
 export type SowService = {
   __typename?: 'SOWService';
+  /** On an edited line, the catalog total before the edit. Null without internal-fields:read. */
+  catalogCost?: Maybe<Scalars['Float']['output']>;
+  /** On an edited line, the catalog unit price before the edit. Null without internal-fields:read. */
+  catalogUnitCost?: Maybe<Scalars['Float']['output']>;
   /** Category of the service */
   category: Scalars['String']['output'];
   /** What this line bills: unitCost x multiplier */
@@ -3201,6 +3205,8 @@ export type SowService = {
   multiplier?: Maybe<Scalars['Float']['output']>;
   /** Name of the service */
   name: Scalars['String']['output'];
+  /** The job step this line prices. Absent on lines written before step ids were recorded. */
+  nodeId?: Maybe<Scalars['ID']['output']>;
   /** How unitCost was arrived at, for parameter-priced lines. Absent where there is nothing to itemise. */
   pricingDetails?: Maybe<Array<PricingDetail>>;
   /** The run count alone. Superseded by multiplier for display; kept because existing documents carry it. */
@@ -3509,6 +3515,8 @@ export enum SowFieldKind {
 export type SowInputsInput = {
   adjustments?: InputMaybe<Array<SowVersionAdjustmentInput>>;
   deliverables?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** Omitted keeps the stored list; an empty list clears it. */
+  lineOverrides?: InputMaybe<Array<SowLineOverrideInput>>;
   periods?: InputMaybe<Array<SowPeriodInput>>;
   projectLead?: InputMaybe<Scalars['String']['input']>;
   /** Keycloak sub of the project lead */
@@ -3521,6 +3529,18 @@ export type SowInputsInput = {
   scopeOfWork?: InputMaybe<Array<Scalars['String']['input']>>;
   services?: InputMaybe<Array<SowVersionServiceInput>>;
   sowTitle?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** A unit price typed for one job step, replacing the catalog price on this SOW only */
+export type SowLineOverride = {
+  __typename?: 'SowLineOverride';
+  nodeId: Scalars['ID']['output'];
+  unitCost: Scalars['Float']['output'];
+};
+
+export type SowLineOverrideInput = {
+  nodeId: Scalars['ID']['input'];
+  unitCost: Scalars['Float']['input'];
 };
 
 /** A single period of performance; a SOW may have several, non-consecutive or retroactive */
@@ -3665,6 +3685,7 @@ export type SowVersionInputs = {
   /** Pricing category of the job at the time this version was written */
   customerCategory?: Maybe<Scalars['String']['output']>;
   deliverables: Array<Scalars['String']['output']>;
+  lineOverrides: Array<SowLineOverride>;
   periods: Array<SowPeriod>;
   projectLead: Scalars['String']['output'];
   /** Keycloak sub of the project lead */
@@ -3681,6 +3702,10 @@ export type SowVersionInputs = {
 /** Service line as frozen into this version */
 export type SowVersionService = {
   __typename?: 'SowVersionService';
+  /** On an edited line, the catalog total before the edit. Null without internal-fields:read. */
+  catalogCost?: Maybe<Scalars['Float']['output']>;
+  /** On an edited line, the catalog unit price before the edit. Null without internal-fields:read. */
+  catalogUnitCost?: Maybe<Scalars['Float']['output']>;
   /** Category of the service, as it stood when this version was written. */
   category?: Maybe<Scalars['String']['output']>;
   /** What this line bills: unitCost x multiplier */
@@ -3689,6 +3714,8 @@ export type SowVersionService = {
   /** Everything baked into cost on top of unitCost. Read-only — it comes from the workflow, not the document. */
   multiplier?: Maybe<Scalars['Float']['output']>;
   name: Scalars['String']['output'];
+  /** The job step this line prices. Absent on lines written before step ids were recorded. */
+  nodeId?: Maybe<Scalars['ID']['output']>;
   /** How unitCost was arrived at, for parameter-priced lines. Absent where there is nothing to itemise. */
   pricingDetails?: Maybe<Array<PricingDetail>>;
   /** The run count alone. Superseded by multiplier for display; kept because existing versions carry it. */

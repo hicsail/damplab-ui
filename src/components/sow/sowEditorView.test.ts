@@ -14,10 +14,12 @@ import {
   revertIsEnabled,
   revertAction,
   cloneVersionDocument,
+  loadedWorkingInputs,
+  workingInputsFor,
   statusCardRepair,
   cancelIsOffered
 } from './sowEditorView';
-import { SowField, SowStatus, SowVersion, SowVersionInputs } from './sowTypes';
+import { SowField, SowStatus, SowVersion, SowVersionInputs, toInputsPayload } from './sowTypes';
 
 function field(key: string, value: string, over: Partial<SowField> = {}): SowField {
   return {
@@ -138,6 +140,24 @@ describe('displayedVersion', () => {
     const shown = displayedVersion(1001, [v1, current], current, [field('scope', 'unsaved')], emptyInputs());
     expect(shown.fields[0].value).toBe('old');
     expect(shown.id).toBe('v1001');
+  });
+});
+
+describe('displayedVersion links old lines for display (A1, D11)', () => {
+  const line = (nodeId?: string) => ({ serviceId: 'svc-1', name: 'PCR', cost: 10, quantity: 1, ...(nodeId ? { nodeId } : {}) }) as any;
+  const live = [line('node-1')];
+  const current = version(1002, [field('scope', 'x')], { inputs: { ...emptyInputs(), services: [line()] } });
+  const older = version(1001, [field('scope', 'y')], { inputs: { ...emptyInputs(), services: [line()] } });
+
+  it('shows node ids on the current saved version while nothing is unsaved', () => {
+    const shown = displayedVersion(1002, [older, current], current, [], emptyInputs(), live);
+    expect(shown.inputs.services[0].nodeId).toBe('node-1');
+    expect(current.inputs.services[0].nodeId).toBeUndefined();
+  });
+
+  it('leaves a historic version untouched', () => {
+    const shown = displayedVersion(1001, [older, current], current, [], emptyInputs(), live);
+    expect(shown.inputs.services[0].nodeId).toBeUndefined();
   });
 });
 
@@ -422,5 +442,33 @@ describe('nextSowAction — reissuing a cancelled SOW', () => {
   // The draft that results is sendable like any other.
   it('offers Send once the new draft is saved', () => {
     expect(nextSowAction({ ...cancelled, status: 'DRAFT', gate: { canSend: true } as any }).kind).toBe('send');
+  });
+});
+
+describe('the editor link sites (F10, D11)', () => {
+  const line = (over: object) => ({ name: 'n', description: '', cost: 10, unitCost: 10, multiplier: 1, ...over });
+  const stored = { periods: [], services: [line({ serviceId: 'svc-a' }), line({ serviceId: 'svc-b', nodeId: 'node-b' })], adjustments: [], lineOverrides: [] } as unknown as SowVersionInputs;
+  const live = [line({ serviceId: 'svc-a', nodeId: 'node-a' }), line({ serviceId: 'svc-b', nodeId: 'node-b' })] as any;
+  const payload = (i: SowVersionInputs): string => JSON.stringify(toInputsPayload(i));
+
+  it('a loaded version gets its lines linked, with absent lists defaulted, and is not dirty against its snapshot', () => {
+    const loaded = loadedWorkingInputs({ ...stored, adjustments: undefined, lineOverrides: undefined } as any, live);
+    expect(loaded.services.map((s) => s.nodeId)).toEqual(['node-a', 'node-b']);
+    expect(loaded.lineOverrides).toEqual([]);
+    expect(loaded.adjustments).toEqual([]);
+    expect(payload(loaded)).toBe(payload(loadedWorkingInputs(stored, live)));
+    expect(payload(loaded)).toBe(payload(stored));
+  });
+  it('a restored local draft and a Revert copy are linked the same way, and agree with the snapshot', () => {
+    const snapshot = loadedWorkingInputs(stored, live);
+    const draft = workingInputsFor(JSON.parse(JSON.stringify(stored)), live);
+    const reverted = workingInputsFor(cloneVersionDocument({ fields: [], inputs: stored } as any).inputs, live);
+    for (const i of [draft, reverted]) {
+      expect(i.services.map((s) => s.nodeId)).toEqual(['node-a', 'node-b']);
+      expect(payload(i)).toBe(payload(snapshot));
+    }
+  });
+  it('links nothing without live lines', () => {
+    expect(workingInputsFor(stored, null).services.map((s) => s.nodeId)).toEqual([undefined, 'node-b']);
   });
 });
