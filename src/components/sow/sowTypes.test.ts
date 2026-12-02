@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
+  applyLineOverrides,
+  feeScheduleNeedsNodeIds,
+  isOverriddenLine,
+  lineOverridePatch,
+  linePriceEditability,
+  linkLineNodeIds,
+  pairLiveLines,
+  setLineOverride,
+  withLinkedNodeIds,
   adjustmentDescriptionText,
   adjustmentLineAmount,
   adjustmentMultiplier,
@@ -475,5 +484,179 @@ describe('withPeriodDragKeys: legacy 0-day periods (behaviour 2)', () => {
   it('saves the normalised count, so re-saving an old draft passes the server’s ≥ 1 check', () => {
     const loaded = withPeriodDragKeys({ ...base, periods: [{ startDate: '2026-11-02T00:00:00.000Z', durationDays: 0 }] });
     expect((toInputsPayload(loaded).periods as any[])[0].durationDays).toBe(1);
+  });
+});
+
+const pcr = { serviceId: 'svc-a', nodeId: 'node-1', name: 'PCR', description: '', cost: 200, unitCost: 50, multiplier: 4, pricingDetails: [{ label: 'Reads', quantity: 4, unitPrice: 50, total: 200 }] };
+const gel = { serviceId: 'svc-b', nodeId: 'node-2', name: 'Gel', description: '', cost: 20, unitCost: 20, multiplier: 1 };
+const confocal = { serviceId: 'svc-eq', nodeId: 'node-eq', name: 'Confocal', description: 'Confocal — 10 hrs/wk x 2 wks (estimate; billed on actual hours)', cost: 600, unitCost: 30, multiplier: 20 };
+
+describe('applyLineOverrides (UI twin of line-overrides.ts)', () => {
+  it('prices the line at U x M and keeps the catalog figures it replaced', () => {
+    expect(applyLineOverrides([pcr], [{ nodeId: 'node-1', unitCost: 40 }])[0]).toMatchObject({ unitCost: 40, cost: 160, catalogUnitCost: 50, catalogCost: 200 });
+  });
+  it('restores the catalog figures exactly and drops the catalog keys when the override goes', () => {
+    const [restored] = applyLineOverrides(applyLineOverrides([pcr], [{ nodeId: 'node-1', unitCost: 40 }]), []);
+    expect(restored).toEqual(pcr);
+    expect('catalogUnitCost' in restored).toBe(false);
+  });
+  it('never prices an equipment line or a line with no node id, and counts a bad multiplier as 1', () => {
+    expect(applyLineOverrides([confocal], [{ nodeId: 'node-eq', unitCost: 1 }])).toEqual([confocal]);
+    expect(applyLineOverrides([{ ...gel, multiplier: 0 }], [{ nodeId: 'node-2', unitCost: 12.5 }])[0].cost).toBe(12.5);
+  });
+});
+
+describe('setLineOverride', () => {
+  it('adds, replaces and (with null) removes one step’s price, rounding to the cent', () => {
+    const one = setLineOverride([], 'node-1', 39.999);
+    expect(one).toEqual([{ nodeId: 'node-1', unitCost: 40 }]);
+    expect(setLineOverride(one, 'node-1', 30)).toEqual([{ nodeId: 'node-1', unitCost: 30 }]);
+    expect(setLineOverride(one, 'node-1', null)).toEqual([]);
+  });
+});
+
+describe('lineOverridePatch (4)', () => {
+  it('reprices the line and the totals in one patch', () => {
+    const inputs = { services: [pcr, gel], adjustments: [{ type: 'DISCOUNT', description: 'd', amount: 10 }] } as any;
+    expect(lineOverridePatch(inputs, [{ nodeId: 'node-1', unitCost: 40 }])).toMatchObject({
+      lineOverrides: [{ nodeId: 'node-1', unitCost: 40 }], baseCost: 180, totalCost: 170
+    });
+  });
+});
+
+describe('linePriceEditability (17)', () => {
+  it('distinguishes job-priced, equipment and pre-node-id lines', () => {
+    expect(linePriceEditability(pcr)).toBe('editable');
+    expect(linePriceEditability(confocal)).toBe('equipment');
+    expect(linePriceEditability({ nodeId: null, description: '' })).toBe('needs-recalculate');
+  });
+});
+
+describe('pairLiveLines (18, A1)', () => {
+  it('pairs the same step by node id, whatever its position', () => {
+    expect(pairLiveLines([pcr], [gel, { ...pcr, cost: 999 }])[0]?.cost).toBe(999);
+  });
+  it('pairs an id-less line with the next unpaired job line of its own service, never another service', () => {
+    const oldGel = { ...gel, nodeId: undefined };
+    const liveGel = { ...gel, cost: 21 };
+    expect(pairLiveLines([pcr, oldGel], [liveGel, pcr])).toEqual([pcr, liveGel]);
+    expect(pairLiveLines([{ ...pcr, nodeId: undefined }], [gel])).toEqual([undefined]);
+  });
+  it('never pairs a job line that a linked line already shows', () => {
+    expect(pairLiveLines([pcr, { ...pcr, nodeId: undefined }], [pcr])).toEqual([pcr, undefined]);
+  });
+});
+
+describe('linkLineNodeIds (UI twin of line-overrides.ts, A1)', () => {
+  const oldPcr = { ...pcr, nodeId: undefined };
+  const live = [pcr, gel, { ...gel, nodeId: 'node-3', cost: 40 }];
+  it('links a service on one line of each side, and changes nothing else', () => {
+    expect(linkLineNodeIds([oldPcr], live)).toEqual([pcr]);
+  });
+  it('leaves a service on two job steps, an equipment line and an already-linked line as they are', () => {
+    const oldGel = { ...gel, nodeId: undefined };
+    const oldConfocal = { ...confocal, nodeId: undefined };
+    const out = linkLineNodeIds([oldGel, oldConfocal, pcr], [...live, confocal]);
+    expect(out[0]).toBe(oldGel);
+    expect(out[1]).toBe(oldConfocal);
+    expect(out[2]).toBe(pcr);
+  });
+});
+
+describe('feeScheduleNeedsNodeIds (17, D7)', () => {
+  const oldGel = { ...gel, nodeId: undefined };
+  it('is true while a line the A1 twin cannot link lacks a node id', () => {
+    // Gel is on two lines, so neither can be linked with certainty.
+    expect(feeScheduleNeedsNodeIds({ services: [oldGel, { ...oldGel, name: 'Gel 2' }] }, { liveServices: [gel, { ...gel, nodeId: 'node-3' }] })).toBe(true);
+  });
+  it('is false when the twin links every line, for equipment lines, and before the job’s lines have loaded', () => {
+    expect(feeScheduleNeedsNodeIds({ services: [{ ...pcr, nodeId: undefined }] }, { liveServices: [pcr] })).toBe(false);
+    expect(feeScheduleNeedsNodeIds({ services: [pcr, { ...confocal, nodeId: undefined }] }, { liveServices: [pcr, confocal] })).toBe(false);
+    expect(feeScheduleNeedsNodeIds({ services: [oldGel, oldGel] }, { liveServices: null })).toBe(false);
+  });
+});
+
+describe('feeScheduleIsStale with line prices', () => {
+  it('is false while staff edit a price, since the draft applies to both sides (11)', () => {
+    const lineOverrides = [{ nodeId: 'node-1', unitCost: 40 }];
+    const inputs = { services: applyLineOverrides([pcr], lineOverrides), lineOverrides, customerCategory: null } as any;
+    expect(feeScheduleIsStale(inputs, { liveServices: [pcr] })).toBe(false);
+  });
+  it('is false when only node ids differ (19)', () => {
+    const legacy = { ...pcr, nodeId: undefined };
+    expect(feeScheduleIsStale({ services: [legacy], customerCategory: null } as any, { liveServices: [pcr] })).toBe(false);
+  });
+});
+
+describe('feeScheduleLivePatch with line prices (8)', () => {
+  it('keeps the draft price on a recalculated line, at the job’s current multiplier', () => {
+    const inputs = { services: [pcr], adjustments: [], lineOverrides: [{ nodeId: 'node-1', unitCost: 40 }] } as any;
+    const patch = feeScheduleLivePatch(inputs, [{ ...pcr, multiplier: 5, cost: 250 }]);
+    expect(patch.services?.[0]).toMatchObject({ unitCost: 40, cost: 200, catalogCost: 250 });
+    expect(patch.baseCost).toBe(200);
+  });
+});
+
+describe('toInputsPayload line prices', () => {
+  it('sends the list, and an empty one when there is none', () => {
+    expect(toInputsPayload({ lineOverrides: [{ nodeId: 'node-1', unitCost: 40 }] } as any).lineOverrides).toEqual([{ nodeId: 'node-1', unitCost: 40 }]);
+    expect(toInputsPayload({} as any).lineOverrides).toEqual([]);
+  });
+});
+
+describe('an old SOW opened in the editor (A2)', () => {
+  // The backend pin's fixture: PCR once, Sequencing twice, a $45 discount. No
+  // node ids and no lineOverrides key, as a SOW written before this ships.
+  const kit = [{ label: 'Kit: Standard', quantity: 1, unitPrice: 50, total: 50 }];
+  const old = {
+    projectManager: 'Tess Technician',
+    projectLead: 'Lee Lead',
+    scopeOfWork: [],
+    deliverables: [],
+    periods: [],
+    services: [
+      { serviceId: 'pcr', name: 'PCR backbone', description: 'Amplify the plasmid backbone', cost: 100, unitCost: 100, multiplier: 1, category: 'cloning' },
+      { serviceId: 'seq', name: 'Sequencing first pass', description: 'Two samples', cost: 100, unitCost: 50, multiplier: 2, category: 'sequencing', pricingDetails: kit },
+      { serviceId: 'seq', name: 'Sequencing confirmation', description: 'Five samples', cost: 250, unitCost: 50, multiplier: 5, category: 'sequencing-qc', pricingDetails: kit }
+    ],
+    adjustments: [{ type: 'DISCOUNT', description: 'Pilot discount', amount: 45 }],
+    baseCost: 450,
+    totalCost: 405,
+    estimatedEquipmentCost: 0,
+    customerCategory: 'INTERNAL_CUSTOMERS'
+  } as unknown as SowVersionInputs;
+  const live = old.services.map((s, i) => ({ ...s, nodeId: `node-${i}` }));
+  const sow = { liveServices: live, liveCustomerCategory: 'INTERNAL_CUSTOMERS' };
+  const opened = withLinkedNodeIds(old, live);
+
+  it('links only PCR, and leaves every figure on every line as it was', () => {
+    expect(opened.services.map((s) => s.nodeId)).toEqual(['node-0', undefined, undefined]);
+    expect(opened.services[0]).toEqual({ ...old.services[0], nodeId: 'node-0' });
+    expect(opened.services[1]).toBe(old.services[1]);
+    expect(opened.services[2]).toBe(old.services[2]);
+  });
+
+  it('is not an edit: Save stays clean, and the out-of-date banner stays off', () => {
+    expect(toInputsPayload(opened)).toEqual(toInputsPayload(old));
+    expect(toInputsPayload(opened).lineOverrides).toEqual([]);
+    expect(feeScheduleIsStale(opened, sow)).toBe(false);
+  });
+
+  it('adds up to what the document already says', () => {
+    expect(sowTotals(opened.services, opened.adjustments)).toEqual({ baseCost: 450, totalCost: 405, estimatedEquipmentCost: 0 });
+  });
+
+  it('offers PCR’s price, and Recalculate for the two Sequencing lines it could not link (17, D7)', () => {
+    expect(linePriceEditability(opened.services[0])).toBe('editable');
+    expect(linePriceEditability(opened.services[1])).toBe('needs-recalculate');
+    expect(feeScheduleNeedsNodeIds(opened, sow)).toBe(true);
+  });
+});
+
+describe('isOverriddenLine', () => {
+  it('is true only for a line carrying the catalog price it replaced', () => {
+    expect(isOverriddenLine(applyLineOverrides([pcr], [{ nodeId: 'node-1', unitCost: 40 }])[0])).toBe(true);
+    expect(isOverriddenLine({ ...pcr, catalogUnitCost: null })).toBe(false);
+    expect(isOverriddenLine(null)).toBe(false);
   });
 });

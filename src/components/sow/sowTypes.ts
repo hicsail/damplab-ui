@@ -7,7 +7,7 @@
  * only moves when the generator moves and the field is not overridden.
  */
 
-import { splitContractedLines, sumLineCosts } from '../../utils/servicePricing';
+import { isEquipmentLineDescription, splitContractedLines, sumLineCosts } from '../../utils/servicePricing';
 import { periodDays } from '../../utils/sowDateUtils';
 
 export type SowFieldKind = 'CALCULATED' | 'PROSE' | 'CUSTOM';
@@ -68,6 +68,18 @@ export interface SowVersionService {
   category?: string | null;
   /** How `unitCost` was arrived at, for a parameter-priced line. Rendered under the line on both documents. */
   pricingDetails?: Array<{ label: string; quantity: number; unitPrice: number; total: number }> | null;
+  /** The job step this line prices. Absent on lines written before node ids were recorded. */
+  nodeId?: string | null;
+  /** Set only on a line whose price was edited on this SOW: the catalog unit price it replaced. */
+  catalogUnitCost?: number | null;
+  /** Set only on an edited line: the catalog line total it replaced. */
+  catalogCost?: number | null;
+}
+
+/** A price typed on this SOW for one job step, in place of the catalog price. */
+export interface SowLineOverride {
+  nodeId: string;
+  unitCost: number;
 }
 
 /** The multiplier a line actually applies, defaulting to 1 on anything unset or nonsensical. */
@@ -163,6 +175,8 @@ export interface SowVersionInputs {
   /** Equipment-use estimate held out of baseCost/totalCost — see sowTotals. */
   estimatedEquipmentCost?: number;
   customerCategory?: string | null;
+  /** Prices typed on this SOW, by job step. Absent on versions frozen before line prices existed. */
+  lineOverrides?: SowLineOverride[];
 }
 
 export interface SowSectionInitial {
@@ -390,6 +404,7 @@ export function toInputsPayload(inputs: SowVersionInputs, refreshFeeSchedule = f
     // the server reads them off the SOW on save (sow-version.service.ts
     // deriveInputs), so anything sent from here would be ignored at best and
     // stale at worst.
+    lineOverrides: (inputs.lineOverrides ?? []).map((o) => ({ nodeId: o.nodeId, unitCost: Number(o.unitCost) || 0 })),
     adjustments: (inputs.adjustments ?? []).map((a) => ({
       type: a.type,
       description: a.description ?? '',
@@ -506,9 +521,12 @@ export function customerDocumentFields(fields: SowField[] | null | undefined): S
  * The document is a static record, so this is expected and not an error — it is
  * simply the signal that a Recalculate is available. Deliberately ignores
  * adjustments: those are staff-authored on the document and are never drift.
+ *
+ * The draft's line prices are applied to both sides before comparing, so typing
+ * a price is never drift: the document and the job are priced the same way.
  */
 export function feeScheduleIsStale(
-  inputs: Pick<SowVersionInputs, 'services' | 'customerCategory'>,
+  inputs: Pick<SowVersionInputs, 'services' | 'customerCategory' | 'lineOverrides'>,
   sow?: { liveServices?: SowVersionService[] | null; liveCustomerCategory?: string | null } | null
 ): boolean {
   const live = sow?.liveServices;
@@ -518,7 +536,7 @@ export function feeScheduleIsStale(
   if (documented != null && liveCategory != null && documented !== liveCategory) return true;
   const key = (list: SowVersionService[]): string =>
     list.map((s) => `${s.serviceId}:${Number(s.cost).toFixed(2)}:${s.unitCost == null ? '' : Number(s.unitCost).toFixed(2)}:${s.multiplier ?? ''}`).join('|');
-  return key(inputs.services ?? []) !== key(live);
+  return key(applyLineOverrides(inputs.services, inputs.lineOverrides)) !== key(applyLineOverrides(live, inputs.lineOverrides));
 }
 
 /**
@@ -527,10 +545,147 @@ export function feeScheduleIsStale(
  *
  * Local only. The figures become the record when staff save, and the save sends
  * `refreshFeeSchedule: true` rather than these numbers — the server derives them
- * again from the job. This is why the editor can never author a price.
+ * again from the job. It never authors a catalog price; only the SOW's own line
+ * prices, which the save sends as `lineOverrides`. The draft's list is applied to
+ * the job's lines, so a typed price survives Recalculate.
  */
 export function feeScheduleLivePatch(inputs: SowVersionInputs, liveServices: SowVersionService[], liveCustomerCategory?: string | null): Partial<SowVersionInputs> {
-  return { services: liveServices, ...sowTotals(liveServices, inputs.adjustments), customerCategory: liveCustomerCategory ?? inputs.customerCategory };
+  const services = applyLineOverrides(liveServices, inputs.lineOverrides);
+  return { services, ...sowTotals(services, inputs.adjustments), customerCategory: liveCustomerCategory ?? inputs.customerCategory };
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** True for a line whose price was edited on this SOW (it carries the catalog price it replaced). */
+export function isOverriddenLine(line: Pick<SowVersionService, 'catalogUnitCost'> | null | undefined): boolean {
+  return line?.catalogUnitCost != null;
+}
+
+/**
+ * Prices each line that has an override at the override's unit price, keeping the catalog figures it
+ * replaced; restores them exactly, and drops the catalog keys, when the override is gone. Equipment-use
+ * lines and lines without a node id are never priced. A missing or non-positive multiplier counts as 1.
+ *
+ * Twin of `applyLineOverrides` in damplab-backend/src/sow/line-overrides.ts, which must stay in sync.
+ */
+export function applyLineOverrides(lines: SowVersionService[] | null | undefined, overrides: SowLineOverride[] | null | undefined): SowVersionService[] {
+  const byNode = new Map<string, number>();
+  for (const o of overrides ?? []) byNode.set(o.nodeId, o.unitCost);
+
+  return (lines ?? []).map((line) => {
+    const overridden = isOverriddenLine(line);
+    const baseUnit = line.catalogUnitCost ?? line.unitCost ?? line.cost;
+    const baseTotal = line.catalogCost ?? line.cost;
+    const price = line.nodeId != null ? byNode.get(line.nodeId) : undefined;
+
+    if (price !== undefined && !isEquipmentLineDescription(line.description)) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { catalogUnitCost, catalogCost, ...rest } = line;
+      return { ...rest, catalogUnitCost: baseUnit, catalogCost: baseTotal, unitCost: price, cost: round2(price * serviceMultiplier(line)) };
+    }
+    if (overridden) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { catalogUnitCost, catalogCost, ...rest } = line;
+      return { ...rest, unitCost: baseUnit, cost: baseTotal };
+    }
+    return line;
+  });
+}
+
+/** Adds, replaces or (with null) removes one step's price. Rounds to the cent. */
+export function setLineOverride(overrides: SowLineOverride[] | null | undefined, nodeId: string, unitCost: number | null): SowLineOverride[] {
+  const rest = (overrides ?? []).filter((o) => o.nodeId !== nodeId);
+  return unitCost == null ? rest : [...rest, { nodeId, unitCost: round2(unitCost) }];
+}
+
+/** One patch for a price edit: the list, the repriced lines, and the totals they add up to. */
+export function lineOverridePatch(
+  inputs: SowVersionInputs,
+  overrides: SowLineOverride[]
+): Pick<SowVersionInputs, 'lineOverrides' | 'services' | 'baseCost' | 'totalCost' | 'estimatedEquipmentCost'> {
+  const services = applyLineOverrides(inputs.services, overrides);
+  return { lineOverrides: overrides, services, ...sowTotals(services, inputs.adjustments) };
+}
+
+export type LinePriceEditability = 'editable' | 'equipment' | 'needs-recalculate';
+
+/** Whether staff can type a price on this line, and if not, why. */
+export function linePriceEditability(line: Pick<SowVersionService, 'nodeId' | 'description'>): LinePriceEditability {
+  if (isEquipmentLineDescription(line.description)) return 'equipment';
+  return line.nodeId == null ? 'needs-recalculate' : 'editable';
+}
+
+/**
+ * A1. A document line with no node id takes the id of the job's step for the same service, but only
+ * when that service is on exactly one document line and exactly one job step. The count covers every
+ * line on each side, including lines that already carry an id and equipment-use lines, and a line is
+ * not linked when its candidate id already sits on another document line. An equipment-use line is
+ * never linked. Nothing but `nodeId` may change: an old SOW's figures stay as they were. A line it
+ * does not link is returned by reference.
+ *
+ * Twin of `linkLineNodeIds` in damplab-backend/src/sow/line-overrides.ts, which must stay in sync.
+ */
+export function linkLineNodeIds(
+  lines: SowVersionService[] | null | undefined,
+  steps: ReadonlyArray<Pick<SowVersionService, 'serviceId' | 'nodeId'>> | null | undefined
+): SowVersionService[] {
+  const doc = lines ?? [];
+  const live = steps ?? [];
+  const key = (l: Pick<SowVersionService, 'serviceId'>): string => String(l.serviceId ?? '');
+  const count = (items: ReadonlyArray<Pick<SowVersionService, 'serviceId'>>): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
+    return counts;
+  };
+  const docCounts = count(doc);
+  const stepCounts = count(live);
+  const taken = new Set(doc.map((l) => l.nodeId).filter((n): n is string => n != null));
+
+  return doc.map((line) => {
+    const k = key(line);
+    if (line.nodeId || isEquipmentLineDescription(line.description) || !k) return line;
+    if (docCounts.get(k) !== 1 || stepCounts.get(k) !== 1) return line;
+    const step = live.find((s) => key(s) === k);
+    if (!step?.nodeId || taken.has(String(step.nodeId))) return line;
+    return { ...line, nodeId: String(step.nodeId) };
+  });
+}
+
+/** Applies `linkLineNodeIds` to an inputs object against the job's live lines. Display only: services are never sent. */
+export function withLinkedNodeIds(inputs: SowVersionInputs, liveServices?: SowVersionService[] | null): SowVersionInputs {
+  return { ...inputs, services: linkLineNodeIds(inputs.services, liveServices) };
+}
+
+/**
+ * Pairs each document line with the job's line for the same step, for "Job now". Matches by node id
+ * first; a line without one then takes the next unclaimed job line of its own service, in order. A
+ * line that carries an id is never matched by position, and a job line a linked line already shows is
+ * never reused. Twin of the backend carry-over in `collectSowServiceInputs`.
+ */
+export function pairLiveLines(lines: SowVersionService[] | null | undefined, live: SowVersionService[] | null | undefined): Array<SowVersionService | undefined> {
+  const byNode = new Map<string, SowVersionService>();
+  for (const l of live ?? []) if (l.nodeId != null) byNode.set(l.nodeId, l);
+  const claimed = new Set((lines ?? []).map((l) => l.nodeId).filter((n): n is string => n != null && byNode.has(n)));
+  const queues = new Map<string, SowVersionService[]>();
+  for (const l of live ?? []) {
+    if (l.nodeId != null && claimed.has(l.nodeId)) continue;
+    const k = String(l.serviceId ?? '');
+    queues.set(k, [...(queues.get(k) ?? []), l]);
+  }
+  return (lines ?? []).map((line) => (line.nodeId != null ? byNode.get(line.nodeId) : queues.get(String(line.serviceId ?? ''))?.shift()));
+}
+
+/**
+ * The Recalculate gate's second arm (the first is `feeScheduleIsStale`). True when the job's lines
+ * carry ids and some non-equipment document line still has none after `linkLineNodeIds`. It is
+ * separate from `feeScheduleIsStale` because adopting node ids is not drift and must not light the
+ * out-of-date banner. Without it, a line the A1 rule cannot link, on a SOW that is not out of date,
+ * could never reach the Recalculate that makes it editable. Equipment lines never count: no price is
+ * typed on them.
+ */
+export function feeScheduleNeedsNodeIds(inputs: Pick<SowVersionInputs, 'services'>, sow?: { liveServices?: SowVersionService[] | null } | null): boolean {
+  const live = sow?.liveServices ?? [];
+  return live.some((l) => l.nodeId != null) && linkLineNodeIds(inputs.services, live).some((s) => s.nodeId == null && !isEquipmentLineDescription(s.description));
 }
 
 /**
