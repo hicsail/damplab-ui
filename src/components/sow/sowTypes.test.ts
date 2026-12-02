@@ -7,6 +7,7 @@ import {
   linePriceEditability,
   lineCatalogUnit,
   linePriceEdit,
+  linePriceKeystroke,
   linkLineNodeIds,
   parseLinePriceText,
   pairLiveLines,
@@ -729,5 +730,51 @@ describe('linePriceEdit (F14)', () => {
   it('compares against catalogCost when an edited line has no catalog unit price', () => {
     const [edited] = applyLineOverrides([{ ...pcr, unitCost: undefined, cost: 75 } as any], [{ nodeId: 'node-1', unitCost: 10 }]);
     expect(linePriceEdit(edited, 75)).toBeNull();
+  });
+});
+
+describe('linePriceKeystroke (F21)', () => {
+  const NODE = 'node-1';
+  const catalog12 = { ...pcr, unitCost: 12.5, cost: 50 };
+  const catalog0 = { ...pcr, unitCost: 0, cost: 0 };
+  /** Types `text` one character at a time into a line, committing as the field does; returns the override list after each keystroke. */
+  const type = (base: typeof pcr, start: SowLineOverrideList, text: string): SowLineOverrideList[] => {
+    let overrides = start;
+    const trail: SowLineOverrideList[] = [];
+    for (let i = 1; i <= text.length; i++) {
+      const [line] = applyLineOverrides([base], overrides);
+      const commit = linePriceKeystroke(line, text.slice(0, i));
+      if (commit !== undefined) overrides = setLineOverride(overrides, NODE, commit);
+      trail.push(overrides);
+    }
+    return trail;
+  };
+  type SowLineOverrideList = { nodeId: string; unitCost: number }[];
+  const starts: [string, typeof pcr, SowLineOverrideList][] = [
+    ['catalog 12.5', catalog12, []],
+    ['edited to 7 over catalog 12.5', catalog12, [{ nodeId: NODE, unitCost: 7 }]],
+    ['catalog unit 0', catalog0, []]
+  ];
+
+  describe.each(starts)('on a line at %s', (_name, base, start) => {
+    it.each(['-0.5', '-0.004', '-5', ' -0', '-', '-0'])('commits nothing at any prefix of %j', (text) => {
+      for (const state of type(base, start, text)) expect(state).toEqual(start);
+    });
+  });
+
+  it('still commits live while a valid price is typed (F5)', () => {
+    const trail = type(catalog12, [], '70.');
+    expect(trail[0]).toEqual([{ nodeId: NODE, unitCost: 7 }]);
+    expect(trail[1]).toEqual([{ nodeId: NODE, unitCost: 70 }]);
+    expect(trail[2]).toEqual([{ nodeId: NODE, unitCost: 70 }]);
+  });
+  it('ends at Reset (null) when the typed text equals the catalog unit (F14)', () => {
+    const trail = type(catalog12, [], '12.5');
+    expect(trail[trail.length - 1]).toEqual([]);
+  });
+  it('commits 0 on a priced line (behaviour 16) and nothing for empty text', () => {
+    expect(type(catalog12, [], '0')[0]).toEqual([{ nodeId: NODE, unitCost: 0 }]);
+    expect(linePriceKeystroke(catalog12, '')).toBeUndefined();
+    expect(linePriceKeystroke(catalog12, '   ')).toBeUndefined();
   });
 });

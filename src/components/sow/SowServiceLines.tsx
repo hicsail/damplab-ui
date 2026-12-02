@@ -9,9 +9,8 @@ import {
   isOverriddenLine,
   lineCatalogUnit,
   lineOverridePatch,
-  linePriceEdit,
+  linePriceKeystroke,
   linePriceEditability,
-  parseLinePriceText,
   pairLiveLines,
   serviceMultiplier,
   serviceUnitCost,
@@ -32,7 +31,8 @@ export interface SowServiceLinesProps {
 /**
  * The unit-price box. While it has focus its raw text is authoritative (so "", "-" and "12." stay on
  * screen); a price is committed only when the text parses to a usable number, and one equal to the
- * catalog unit commits as null (Reset). On blur, or when the price changes from outside (Reset,
+ * catalog unit commits as null (Reset). Text starting with "-" is never committed, so a negative
+ * price typed key by key cannot land on $0 through "-0". On blur, or when the price changes from outside (Reset,
  * Recalculate), it shows the line's current unit price again.
  */
 function LinePriceField({ line, unitCost, disabled, helperText, onCommit }: {
@@ -61,9 +61,8 @@ function LinePriceField({ line, unitCost, disabled, helperText, onCommit }: {
       onChange={(e) => {
         const raw = e.target.value;
         setText(raw);
-        const value = parseLinePriceText(raw);
-        if (value === null) return;
-        const edit = linePriceEdit(line, value);
+        const edit = linePriceKeystroke(line, raw);
+        if (edit === undefined) return;
         own.current = edit ?? lineCatalogUnit(line);
         onCommit(edit);
       }}

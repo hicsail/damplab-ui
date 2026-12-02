@@ -631,6 +631,18 @@ export function linePriceEdit(line: Pick<SowVersionService, 'unitCost' | 'cost' 
   return round2(value) === round2(lineCatalogUnit(line)) ? null : round2(value);
 }
 
+/**
+ * What one keystroke in the unit-price box does to the line's price: undefined leaves it exactly as
+ * it was, otherwise the value to commit (null = Reset). Text that starts with "-" never commits, so
+ * typing a negative price key by key cannot pass through "-0" and land on $0 (F21);
+ * parseLinePriceText still reads "-0" as 0 to match the server.
+ */
+export function linePriceKeystroke(line: Pick<SowVersionService, 'unitCost' | 'cost' | 'catalogUnitCost' | 'catalogCost'>, raw: string): number | null | undefined {
+  if (raw.trim().startsWith('-')) return undefined;
+  const value = parseLinePriceText(raw);
+  return value === null ? undefined : linePriceEdit(line, value);
+}
+
 /** One patch for a price edit: the list, the repriced lines, and the totals they add up to. */
 export function lineOverridePatch(
   inputs: SowVersionInputs,
