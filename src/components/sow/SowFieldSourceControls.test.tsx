@@ -50,3 +50,16 @@ describe('period row', () => {
     expect(html).toMatch(/value="1"/);
   });
 });
+
+describe('fee schedule service lines', () => {
+  it('renders the line-price switch, on when the version carries a price (3)', () => {
+    const inputs = { services: [{ serviceId: 's', nodeId: 'node-1', name: 'PCR', description: '', cost: 160, unitCost: 40, multiplier: 4, catalogUnitCost: 50, catalogCost: 200 }], adjustments: [], periods: [], lineOverrides: [{ nodeId: 'node-1', unitCost: 40 }] } as unknown as SowVersionInputs;
+    const html = renderToStaticMarkup(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        <SowFieldSourceControls fieldKey="feeSchedule" inputs={inputs} administrators={[]} projectLeads={[]} onChange={() => undefined} />
+      </LocalizationProvider>
+    );
+    expect(html).toContain('Edit line prices');
+    expect(html).toContain('aria-label="Unit price for PCR"');
+  });
+});
