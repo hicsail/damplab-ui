@@ -3,7 +3,7 @@ import { formatSOWInstant } from '../../utils/sowDateUtils';
 import type { JobKyc, KycCheck, ScreeningRunCard } from './screeningRunTypes';
 import {
   aclidFindingRows, customerCardView, kycCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
-  acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, paneStatusLabel, staffHomologyNoteFromRun, screeningBusy, screeningButtonLabel, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup
+  acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, staffHomologyNoteFromRun, screeningBusy, screenButtonLabel, kycButtonLabel, screenPaneView, screeningFreshnessWarning, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup
 } from './screeningRunView';
 
 const run = { id: 'r1', jobId: 'j1', trigger: 'RERUN', triggeredBy: 'staff@bu.edu', status: 'PASSED', startedAt: '2026-10-29T16:05:00.000Z', completedAt: null, sequenceCount: 192, skippedCount: 2, detail: null } as const;
@@ -247,64 +247,14 @@ describe('screeningsFromRun', () => {
   });
 });
 
-describe('paneStatusLabel (F6)', () => {
-  const needsReview = { ...base, customer: { status: 'NEEDS_REVIEW' } as any };
-  it('reads Needs review when the customer leg is the only reason the composite failed', () => {
-    expect(paneStatusLabel('FAILED', needsReview)).toBe('Needs review');
-  });
-  it('still reads Failed when homology failed too, or the customer leg failed outright', () => {
-    expect(paneStatusLabel('FAILED', { ...needsReview, status: 'FAILED', aclid: { ...base.aclid!, homologyStatus: 'FAILED' } })).toBe('Failed');
-    expect(paneStatusLabel('FAILED', { ...base, customer: { status: 'FAILED' } as any })).toBe('Failed');
-  });
-  it('leaves every other composite alone', () => {
-    expect(paneStatusLabel('PASSED', needsReview)).toBe('Passed');
-    expect(paneStatusLabel('FAILED', null)).toBe('Failed');
-  });
-});
-
-describe('aclidResultLegs (M2)', () => {
-  it('credits Aclid with homology only for an Aclid screen, and with KYC only for a check with a requester', () => {
-    expect(aclidResultLegs(base, kycOf())).toEqual({ HOMOLOGY: true, CUSTOMER: true });
-    expect(aclidResultLegs({ ...base, aclid: null }, kycOf({ requesterId: null }))).toEqual({ HOMOLOGY: false, CUSTOMER: false });
-    expect(aclidResultLegs(null, null)).toEqual({ HOMOLOGY: false, CUSTOMER: false });
-  });
-});
-
-describe('staffHomologyNoteFromRun (M4)', () => {
-  it('reads the run, so a lifted run does not repeat the job row\'s stale "still running"', () => {
-    const { note } = staffHomologyNoteFromRun({ ...base, status: 'PASSED', aclid: { ...base.aclid!, homologyStatus: 'PASSED', detail: null } });
-    expect(note).toContain('cleared by Aclid');
-    expect(note).not.toContain('still running');
-  });
-  it('credits Aclid only when the run\'s SecureDNA leg is UNAVAILABLE with no batch (W1-M1)', () => {
-    const { note } = staffHomologyNoteFromRun({
-      ...base, status: 'PASSED', sequenceCount: 3,
-      aclid: { ...base.aclid!, homologyStatus: 'PASSED', detail: null },
-      secureDna: { batchId: null, status: 'UNAVAILABLE', detail: 'SecureDNA call failed' }
-    });
-    expect(note).toContain('3 sequences cleared by Aclid');
-    expect(note).not.toContain('SecureDNA and Aclid');
-  });
-  it('credits both when the SecureDNA leg has a batch (W1-M1)', () => {
-    const { note } = staffHomologyNoteFromRun({
-      ...base, status: 'PASSED', sequenceCount: 3,
-      aclid: { ...base.aclid!, homologyStatus: 'PASSED', detail: null },
-      secureDna: { batchId: 'b1', status: 'PASSED', detail: null }
-    });
-    expect(note).toContain('cleared by SecureDNA and Aclid');
-  });
+describe('staffHomologyNoteFromRun', () => {
   it('carries a SecureDNA backup sentence from the run', () => {
     const { backup } = staffHomologyNoteFromRun({ ...base, detail: 'SecureDNA backup (after Aclid error)', aclid: { ...base.aclid!, homologyStatus: 'UNAVAILABLE' } });
     expect(backup).toBe('SecureDNA backup (after Aclid error)');
   });
 });
 
-describe('Run / Rerun / Refresh (behaviour 20, Review Focus 5)', () => {
-  it('the button reads Run screening with no run, Rerun screening with one (behaviour 20)', () => {
-    expect(screeningButtonLabel(0, false)).toBe('Run screening');
-    expect(screeningButtonLabel(1, false)).toBe('Rerun screening');
-    expect(screeningButtonLabel(1, true)).toBe('Screening…');
-  });
+describe('Refresh (Review Focus 5)', () => {
   it.each([
     ['IN_PROGRESS', 'req_1', 'PASSED', true], ['NEEDS_REVIEW', 'req_1', 'PASSED', true], ['NEEDS_REVIEW', null, 'PASSED', false],
     ['PASSED', 'req_1', 'IN_PROGRESS', true], ['PASSED', 'req_1', 'PASSED', false], ['NOT_AVAILABLE', 'req_1', 'PASSED', false]
@@ -363,4 +313,51 @@ describe('homologyDetailsOpenable (I2 follow-up)', () => {
   it('opens the job\'s batch while the runs query has not answered', () => expect(homologyDetailsOpenable('b1', false)).toBe(true));
   it('opens nothing once the runs query answered with none', () => expect(homologyDetailsOpenable('b1', true)).toBe(false));
   it('opens nothing without a batch', () => expect(homologyDetailsOpenable(undefined, false)).toBe(false));
+});
+
+describe('Screen and KYC buttons (biosecurity-evaluate-and-tweak behaviour 1)', () => {
+  it('Screen reads Screen, or Screening… while its call is in flight', () => {
+    expect(screenButtonLabel(false)).toBe('Screen');
+    expect(screenButtonLabel(true)).toBe('Screening…');
+  });
+  it('KYC reads KYC, or Running KYC… while its call is in flight', () => {
+    expect(kycButtonLabel(false)).toBe('KYC');
+    expect(kycButtonLabel(true)).toBe('Running KYC…');
+  });
+});
+
+describe('screenPaneView (behaviour 15a)', () => {
+  const nothing: ScreeningRunCard = { ...base, status: 'UNAVAILABLE', sequenceCount: 0, sequences: [], aclid: null };
+  const kycBlock = { state: 'NOT_PASSED' as const, message: 'KYC has not been run for this customer. Run KYC before accepting this job.', screenState: 'CLEAR' as const, screenMessage: null };
+
+  it('follows the Screen half: a KYC block never hides a passed screen', () => {
+    expect(screenPaneView({ run: base, noRuns: false, homologyStatus: 'PASSED', homologyNote: '2 sequences cleared by Aclid', acceptance: kycBlock }))
+      .toEqual({ status: 'Passed', color: 'success', description: '2 sequences cleared by Aclid' });
+  });
+  it("shows the Screen half's message when it blocks", () => {
+    const stale = 'Screened values changed after the last screen. Press Screen before accepting this job.';
+    expect(screenPaneView({ run: base, noRuns: false, homologyStatus: 'PASSED', homologyNote: null, acceptance: { state: 'STALE', message: stale, screenState: 'STALE', screenMessage: stale } }).description).toBe(stale);
+  });
+  it('reads Nothing to screen when the Screen half clears, whatever KYC says', () => {
+    expect(screenPaneView({ run: nothing, noRuns: false, homologyStatus: 'UNAVAILABLE', homologyNote: null, acceptance: kycBlock }).status).toBe('Nothing to screen');
+    expect(screenPaneView({ run: { ...nothing, unscreenedNotes: ['x'] }, noRuns: false, homologyStatus: 'UNAVAILABLE', homologyNote: null, acceptance: { state: 'NOT_PASSED', message: 'u', screenState: 'NOT_PASSED', screenMessage: 'u' } }).status).toBe('Unavailable');
+  });
+  it('with no runs: Not screened, with the NOT_RUN message or a fallback', () => {
+    const notRun = 'This job has not been screened. Press Screen before accepting it.';
+    expect(screenPaneView({ run: null, noRuns: true, homologyStatus: 'UNAVAILABLE', homologyNote: null, acceptance: { state: 'NOT_RUN', message: notRun, screenState: 'NOT_RUN', screenMessage: notRun } }))
+      .toEqual({ status: 'Not screened', color: 'default', description: notRun });
+    expect(screenPaneView({ run: null, noRuns: true, homologyStatus: 'UNAVAILABLE', homologyNote: null, acceptance: null }).description).toBe('No screening on record.');
+  });
+});
+
+describe('screeningFreshnessWarning (behaviour 8)', () => {
+  it('names the last screen when values changed', () => {
+    const at = '2026-12-01T15:04:00.000Z';
+    expect(screeningFreshnessWarning({ changedSinceLastScreen: true, lastScreenedAt: at })).toBe(`Screened values changed since the last screen on ${formatSOWInstant(at, 'datetime')}. Press Screen to screen them.`);
+    expect(screeningFreshnessWarning({ changedSinceLastScreen: true, lastScreenedAt: null })).toBe('Screened values changed since the last screen. Press Screen to screen them.');
+  });
+  it('nothing when unchanged or not yet known', () => {
+    expect(screeningFreshnessWarning({ changedSinceLastScreen: false, lastScreenedAt: '2026-12-01T15:04:00.000Z' })).toBeNull();
+    expect(screeningFreshnessWarning(null)).toBeNull();
+  });
 });

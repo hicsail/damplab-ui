@@ -46,4 +46,15 @@ describe('staff job page (behaviours 2, 3)', () => {
     expect(technicianView).toContain('<ScreeningResults run={newestRun} kyc={kyc} />');
     expect(technicianView).toContain('showRefreshResults(newestRun, kyc)');
   });
+
+  it('Screen and KYC sit side by side, and the changed-values warning is in the always-visible pane (behaviours 1, 8)', () => {
+    expect(technicianView).toContain('screenButtonLabel(homologyBusy)');
+    expect(technicianView).toContain('kycButtonLabel(runningKyc)');
+    expect(technicianView).toContain('RUN_JOB_KYC');
+    expect(technicianView).toMatch(/GET_JOB_SCREENING_FRESHNESS[\s\S]{0,200}fetchPolicy: ["']network-only["']/);
+    expect(technicianView).toMatch(/!demoRun && freshnessWarning/);
+    expect(technicianView).toContain('refetchFreshness()');
+    expect(technicianView).not.toContain('screeningButtonLabel');
+    expect(technicianView).not.toContain('paneStatusLabel');
+  });
 });

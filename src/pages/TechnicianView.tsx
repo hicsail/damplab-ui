@@ -47,6 +47,7 @@ import {
   GET_SCREENING_RUN_CARD,
   GET_JOB_ACCEPTANCE_SCREENING,
   GET_JOB_KYC,
+  GET_JOB_SCREENING_FRESHNESS,
 } from "../gql/queries";
 import {
   JobSubmitterSummary,
@@ -58,6 +59,7 @@ import {
   MUTATE_JOB_STATE,
   REOPEN_JOB,
   RERUN_JOB_HOMOLOGY_SCREENING,
+  RUN_JOB_KYC,
   REFRESH_JOB_ACLID_SCREENING,
   START_JOB_CUSTOMER_VERIFICATION,
   WITHDRAW_JOB_FROM_CUSTOMER,
@@ -135,9 +137,7 @@ import {
 import StatusPaneHeader from "../components/technician/StatusPaneHeader";
 import {
   BIOSECURITY_SCREENINGS,
-  biosecurityStatusColor,
   biosecurityStatusLabel,
-  compositeBiosecurityStatus,
   staffHomologyNote,
 } from "../components/technician/biosecurityStatus";
 import {
@@ -157,17 +157,16 @@ import ScreeningRunDetailsModal from "../components/technician/ScreeningRunDetai
 import ScreeningResults from "../components/technician/ScreeningResults";
 import ReportingOptionsDialog from "../components/technician/ReportingOptionsDialog";
 import CopyVerificationLinkButton from "../components/technician/CopyVerificationLinkButton";
-import type { JobAcceptanceScreening, JobKyc, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
+import type { JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
 import {
-  NOT_SCREENED_TEXT,
   screeningBusy,
-  screeningButtonLabel,
+  screenButtonLabel,
+  kycButtonLabel,
+  screenPaneView,
+  screeningFreshnessWarning,
   screeningRunIsLoading,
   screeningsFromRun,
-  paneStatusLabel,
   staffHomologyNoteFromRun,
-  paneNothingToScreen,
-  NOTHING_TO_SCREEN_TEXT,
   showRefreshResults,
   homologyDetailsOpenable,
 } from "../components/technician/screeningRunView";
@@ -338,6 +337,7 @@ export default function TechnicianView() {
     useMutation(REOPEN_JOB);
   const [rerunJobHomologyScreening, { loading: rerunningScreening }] =
     useMutation(RERUN_JOB_HOMOLOGY_SCREENING);
+  const [runJobKyc, { loading: runningKyc }] = useMutation(RUN_JOB_KYC);
   const [refreshJobAclidScreening] = useMutation(REFRESH_JOB_ACLID_SCREENING);
   // Mints the customer's hosted verification URL for staff to copy. Never the embed, never opened.
   const [startJobCustomerVerification] = useMutation(START_JOB_CUSTOMER_VERIFICATION);
@@ -387,6 +387,12 @@ export default function TechnicianView() {
     fetchPolicy: "network-only",
   });
   const kyc = kycData?.jobKyc ?? null;
+  const { data: freshnessData, refetch: refetchFreshness } = useQuery<{ jobScreeningFreshness: JobScreeningFreshness }>(GET_JOB_SCREENING_FRESHNESS, {
+    variables: { jobId: id },
+    skip: !id || !showBiosecurity,
+    fetchPolicy: "network-only",
+  });
+  const freshnessWarning = screeningFreshnessWarning(freshnessData?.jobScreeningFreshness ?? null);
   const [loadScreeningRun, { data: screeningRunData, loading: screeningRunLoading, error: screeningRunError }] =
     useLazyQuery<{ screeningRun: ScreeningRunDetail | null }>(GET_SCREENING_RUN, { fetchPolicy: "network-only" });
   const [loadRunBatch, { data: runBatchData, loading: runBatchLoading }] =
@@ -550,6 +556,7 @@ export default function TechnicianView() {
       newestRunId ? refetchNewestRun() : Promise.resolve(),
       refetchAcceptance(),
       refetchKyc(),
+      refetchFreshness(),
     ]);
   };
 
@@ -580,6 +587,16 @@ export default function TechnicianView() {
       window.alert(formatGqlError(e, "Could not run screening."));
     }
     // A dropped connection does not mean the run stopped (FINDINGS F2), so refresh either way.
+    await refreshScreeningSurfaces();
+  };
+
+  const handleRunKyc = async () => {
+    if (!id) return;
+    try {
+      await runJobKyc({ variables: { jobId: id } });
+    } catch (e) {
+      window.alert(formatGqlError(e, "Could not run KYC."));
+    }
     await refreshScreeningSurfaces();
   };
 
@@ -858,38 +875,30 @@ export default function TechnicianView() {
   const runsLoaded = screeningRunsData !== undefined;
   const noRuns = runsLoaded && !hasRuns;
   const biosecurity = screeningsFromRun(jobData, newestRun, noRuns, kyc);
-  const biosecurityComposite = compositeBiosecurityStatus(biosecurity);
   // Homology's line names the provider that answered: SecureDNA's summary,
   // Aclid's regulatory verdict when it screened, and the SecureDNA-backup
-  // sentence when Aclid did not answer. `homologyBackup` is that last
-  // sentence alone, for the pane.
+  // sentence when Aclid did not answer.
   // With a run, the note reads from it: a refresh keeps the run current, while the job's stored
   // row can still say "Aclid screen still running". The job row is the fallback with no run.
-  const { note: homologyNote, backup: homologyBackup } = newestRun
+  const { note: homologyNote } = newestRun
     ? staffHomologyNoteFromRun(newestRun)
     : staffHomologyNote(jobData?.homologyScreening, aclid);
   const homologyBatchId = jobData?.homologyScreening?.batchId as
     string | undefined;
   const homologyDetailsAvailable = homologyDetailsOpenable(homologyBatchId, noRuns);
-  // The pane's one line explains the rollup, so homology's note belongs there
-  // only when homology is what the rollup is reporting. Otherwise it would
-  // read as an explanation of a status it has nothing to do with — "In
-  // Progress ... 1 sequence cleared by SecureDNA". The one exception is a
-  // SecureDNA backup: that Aclid did not answer is worth a line on the pane
-  // whatever the rollup says. The details always carry the full note.
-  const paneNote =
-    biosecurityComposite === biosecurity.HOMOLOGY
-      ? homologyNote
-      : homologyBackup;
   const homologyBusy = screeningBusy(
     jobData?.homologyScreening,
     rerunningScreening,
     Date.now(),
   );
-  const noRunsDescription =
-    acceptance?.state === "NOT_RUN" && acceptance.message
-      ? acceptance.message
-      : "No screening on record.";
+  // The pane follows the Screen half alone; KYC has its own card.
+  const pane = screenPaneView({
+    run: newestRun,
+    noRuns,
+    acceptance,
+    homologyStatus: biosecurity.HOMOLOGY,
+    homologyNote,
+  });
   // Scripted screening for screen recordings; page state only, gone on refresh.
   const biosecurityDemo = useBiosecurityDemo();
   const demoRun = biosecurityDemo.demo;
@@ -1290,34 +1299,13 @@ export default function TechnicianView() {
           defaultDetailsOpen={Boolean(demoRun)}
           statusPaneSx={{
             bgcolor: chipStatusBackground(
-              demoPane
-                ? demoPane.color
-                : noRuns
-                  ? "default"
-                  : biosecurityStatusColor(biosecurityComposite),
+              demoPane ? demoPane.color : pane.color,
             ),
           }}
           statusPane={
             <StatusPaneHeader
-              status={
-                demoPane
-                  ? demoPane.status
-                  : noRuns
-                    ? NOT_SCREENED_TEXT
-                    : biosecurityComposite === "UNAVAILABLE" &&
-                        paneNothingToScreen(newestRun, acceptance?.state)
-                      ? NOTHING_TO_SCREEN_TEXT
-                      : paneStatusLabel(biosecurityComposite, newestRun)
-              }
-              description={
-                demoPane
-                  ? demoPane.description
-                  : noRuns
-                    ? noRunsDescription
-                    : (acceptance?.message ??
-                      paneNote ??
-                      "Rolled up from primary and additional screening.")
-              }
+              status={demoPane ? demoPane.status : pane.status}
+              description={demoPane ? demoPane.description : pane.description}
             >
               {/* A glance at the five, in card order. The labels live in
                                 the details below; repeating them here would make the
@@ -1364,6 +1352,11 @@ export default function TechnicianView() {
                   );
                 })}
               </Box>
+              {!demoRun && freshnessWarning && (
+                <Alert severity="warning" variant="outlined" sx={{ mt: 1 }}>
+                  {freshnessWarning}
+                </Alert>
+              )}
             </StatusPaneHeader>
           }
           actions={
@@ -1375,7 +1368,16 @@ export default function TechnicianView() {
                 disabled={!id || homologyBusy}
                 onClick={handleRerunHomologyScreening}
               >
-                {screeningButtonLabel(screeningRuns.length, homologyBusy)}
+                {screenButtonLabel(homologyBusy)}
+              </Button>
+              <Button
+                variant="outlined"
+                size="small"
+                sx={railBtnSx}
+                disabled={!id || runningKyc}
+                onClick={handleRunKyc}
+              >
+                {kycButtonLabel(runningKyc)}
               </Button>
               {showRefreshResults(newestRun, kyc) && (
                 <Button

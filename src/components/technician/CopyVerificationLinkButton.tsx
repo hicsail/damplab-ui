@@ -35,7 +35,7 @@ export default function CopyVerificationLinkButton({ hasScreen, mint, sx }: Prop
 
   return (
     <>
-      <Tooltip title={hasScreen ? '' : 'Run screening first'}>
+      <Tooltip title={hasScreen ? '' : 'Press Screen first'}>
         {/* A disabled button swallows hover; the span carries the tooltip. */}
         <span style={{ display: 'block' }}>
           <Button variant="outlined" size="small" sx={sx} disabled={!hasScreen || busy} onClick={onClick}>

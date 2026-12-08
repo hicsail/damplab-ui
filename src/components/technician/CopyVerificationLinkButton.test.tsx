@@ -14,11 +14,11 @@ describe('Copy verification link button', () => {
     expect(markup).not.toContain('disabled');
   });
 
-  it('is disabled with a "Run screening first" tooltip while the job has no Aclid screen', () => {
+  it('is disabled with a "Press Screen first" tooltip while the job has no Aclid screen', () => {
     const markup = html(<CopyVerificationLinkButton hasScreen={false} mint={async () => 'https://x'} />);
     expect(markup).toContain('Copy verification link');
     expect(markup).toMatch(/<button[^>]*disabled/);
-    expect(markup).toContain('Run screening first');
+    expect(markup).toContain('Press Screen first');
   });
 });
 

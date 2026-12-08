@@ -1,13 +1,15 @@
 import { formatSOWInstant } from '../../utils/sowDateUtils';
 import {
   biosecurityFromJob,
+  biosecurityStatusColor,
   biosecurityStatusLabel,
   staffHomologyNote,
   type BiosecurityScreeningStatus,
   type BiosecurityScreenings
 } from './biosecurityStatus';
 import { ACLID_FRAMEWORK_LABELS, ACLID_REASON_CODES } from './aclidReasonCodes';
-import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKyc, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
+import type { ChipStatusColor } from '../../utils/technicianProcessStatus';
+import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
 import type { ScreeningBatch } from '../../securedna/types';
 
 export const NO_SCREENINGS_TEXT = 'No screenings recorded yet';
@@ -318,16 +320,6 @@ export function screeningsFromRun(
   return { ...fromJob, HOMOLOGY: homologyCardView(run).status };
 }
 
-/**
- * The pane's status word. A needs-review customer leg takes the failed tone, so the rollup reads
- * "Failed"; when that leg is the only reason, the pane says "Needs review". A homology failure or
- * a customer leg that failed outright still reads "Failed".
- */
-export function paneStatusLabel(composite: BiosecurityScreeningStatus, run: ScreeningRunCard | null): string {
-  if (composite === 'FAILED' && run?.customer?.status === 'NEEDS_REVIEW' && homologyCardView(run).status !== 'FAILED') return 'Needs review';
-  return biosecurityStatusLabel(composite);
-}
-
 /** Which cards carry the Aclid mark: only a leg that has an Aclid result. */
 export function aclidResultLegs(run: ScreeningRunCard | null, kyc: JobKyc | null = null): { HOMOLOGY: boolean; CUSTOMER: boolean } {
   return { HOMOLOGY: Boolean(run?.aclid?.screenId), CUSTOMER: Boolean(kyc?.check?.requesterId) };
@@ -360,9 +352,49 @@ export function homologyDetailsOpenable(batchId: string | null | undefined, noRu
 
 const STUCK_RUN_MS = 10 * 60 * 1000;
 
-export function screeningButtonLabel(runCount: number, busy: boolean): 'Screening…' | 'Run screening' | 'Rerun screening' {
-  if (busy) return 'Screening…';
-  return runCount === 0 ? 'Run screening' : 'Rerun screening';
+export function screenButtonLabel(busy: boolean): 'Screening…' | 'Screen' {
+  return busy ? 'Screening…' : 'Screen';
+}
+
+export function kycButtonLabel(busy: boolean): 'Running KYC…' | 'KYC' {
+  return busy ? 'Running KYC…' : 'KYC';
+}
+
+/**
+ * The pane's status, color and line, from the Screen half alone (15a): a KYC block never shows here,
+ * and nothing in it reads `run.customer`. The gate's Screen half (`screenState`) decides "Nothing to
+ * screen"; with no runs the pane says Not screened.
+ */
+export function screenPaneView(args: {
+  run: ScreeningRunCard | null;
+  noRuns: boolean;
+  acceptance: JobAcceptanceScreening | null;
+  homologyStatus: BiosecurityScreeningStatus;
+  homologyNote: string | null;
+}): { status: string; color: ChipStatusColor; description: string | null } {
+  const { run, noRuns, acceptance, homologyStatus, homologyNote } = args;
+  const screenState = acceptance?.screenState;
+  const screenMessage = acceptance?.screenMessage ?? null;
+  if (noRuns) {
+    return {
+      status: NOT_SCREENED_TEXT,
+      color: 'default',
+      description: screenState === 'NOT_RUN' && screenMessage ? screenMessage : 'No screening on record.'
+    };
+  }
+  const nothing = homologyStatus === 'UNAVAILABLE' && paneNothingToScreen(run, screenState);
+  return {
+    status: nothing ? NOTHING_TO_SCREEN_TEXT : biosecurityStatusLabel(homologyStatus),
+    color: biosecurityStatusColor(homologyStatus),
+    description: screenMessage ?? homologyNote ?? null
+  };
+}
+
+/** The always-visible warning that a screened value changed after the newest screen, or null. */
+export function screeningFreshnessWarning(freshness: JobScreeningFreshness | null): string | null {
+  if (!freshness?.changedSinceLastScreen) return null;
+  const on = freshness.lastScreenedAt ? ` on ${formatSOWInstant(freshness.lastScreenedAt, 'datetime')}` : '';
+  return `Screened values changed since the last screen${on}. Press Screen to screen them.`;
 }
 
 /** Refresh re-reads Aclid's KYC verdict and screen; worth offering only while one of them is still open. */

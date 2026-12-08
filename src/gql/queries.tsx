@@ -2570,6 +2570,17 @@ export const GET_JOB_ACCEPTANCE_SCREENING = gql`
     jobAcceptanceScreening(jobId: $jobId) {
       state
       message
+      screenState
+      screenMessage
+    }
+  }
+`;
+
+export const GET_JOB_SCREENING_FRESHNESS = gql`
+  query JobScreeningFreshness($jobId: ID!) {
+    jobScreeningFreshness(jobId: $jobId) {
+      changedSinceLastScreen
+      lastScreenedAt
     }
   }
 `;

@@ -118,4 +118,13 @@ export type JobAcceptanceScreeningState = 'CLEAR' | 'NOT_REQUIRED' | 'NOT_RUN' |
 export interface JobAcceptanceScreening {
   state: JobAcceptanceScreeningState;
   message: string | null;
+  /** The Screen half of the gate alone. Optional so `{ state, message }` fixtures type-check; the server always sends them. */
+  screenState?: JobAcceptanceScreeningState;
+  screenMessage?: string | null;
+}
+
+/** What `jobScreeningFreshness` answers: whether a screened value changed since the newest screen. */
+export interface JobScreeningFreshness {
+  changedSinceLastScreen: boolean;
+  lastScreenedAt: string | null;
 }
