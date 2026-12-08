@@ -29,6 +29,22 @@ describe('ScreeningResults', () => {
     for (const t of ['Homology', 'KYC', '1,000 bp screened', 'Passed', 'by Sam Staff']) expect(html).toContain(t);
   });
 
+  it('a KYC in progress says to press Refresh results and shows no progress bar (F20)', () => {
+    const inProgress: JobKyc = { ...kyc, state: 'IN_PROGRESS', check: { ...kyc.check!, status: 'IN_PROGRESS' } };
+    const html = renderToStaticMarkup(<ScreeningResults run={run} kyc={inProgress} />);
+    expect(html).toContain('Waiting on Aclid. Press Refresh results.');
+    expect(html).not.toContain('Waiting for the screening to finish');
+    expect(html).not.toContain('role="progressbar"');
+  });
+
+  it('a Homology screen in progress keeps its progress bar and wording (F20)', () => {
+    const screening: ScreeningRunCard = { ...run, status: 'UNAVAILABLE', aclid: { ...run.aclid!, homologyStatus: 'IN_PROGRESS' } };
+    const html = renderToStaticMarkup(<ScreeningResults run={screening} kyc={kyc} />);
+    expect(html).toContain('Waiting for the screening to finish');
+    expect(html.split('role="progressbar"').length - 1).toBe(1);
+    expect(html).not.toContain('Press Refresh results');
+  });
+
   it('no KYC reads Not run', () => {
     expect(renderToStaticMarkup(<ScreeningResults run={run} kyc={null} />)).toContain('Not run');
   });

@@ -7,6 +7,7 @@ import { BIOSECURITY_SCREENING_GROUPS } from './biosecurityStatus';
 import type { JobKyc, ScreeningRunCard } from './screeningRunTypes';
 import { aclidResultLegs, homologyCardView, kycCardView, PLANNED_FEATURE_TEXT } from './screeningRunView';
 
+const KYC_WAITING_LINE = 'Waiting on Aclid. Press Refresh results.';
 const GROUP_HEADING_SX = { mb: 1, textTransform: 'uppercase', letterSpacing: 0.5, color: 'text.secondary' } as const;
 
 /** The newest run's real results: Homology and KYC cards, and the planned screenings collapsed below. */
@@ -23,7 +24,10 @@ export default function ScreeningResults({ run, kyc }: { run: ScreeningRunCard |
         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: `repeat(${primary.screenings.length}, minmax(0, 1fr))` } }}>
           {primary.screenings.map((s) => {
             const view = views[s.key as keyof typeof views];
-            const fromJob = s.key === 'CUSTOMER' ? views.CUSTOMER.fromJob : null;
+            const isKyc = s.key === 'CUSTOMER';
+            const fromJob = isKyc ? views.CUSTOMER.fromJob : null;
+            // A KYC is never in flight on its own; it waits for a Refresh, so it gets a line, not a progress bar.
+            const lines = isKyc && view.status === 'IN_PROGRESS' ? [KYC_WAITING_LINE, ...view.lines] : view.lines;
             return (
               <ScreeningResultCard
                 key={s.key}
@@ -31,8 +35,8 @@ export default function ScreeningResults({ run, kyc }: { run: ScreeningRunCard |
                 provider={aclidLegs[s.key as keyof typeof aclidLegs] ? 'aclid' : null}
                 status={view.status}
                 statusText={view.statusText}
-                running={view.status === 'IN_PROGRESS' ? 'Waiting for the screening to finish…' : undefined}
-                lines={view.lines}
+                running={!isKyc && view.status === 'IN_PROGRESS' ? 'Waiting for the screening to finish…' : undefined}
+                lines={lines}
                 footer={
                   fromJob ? (
                     <Typography variant="body2" color="text.secondary">
