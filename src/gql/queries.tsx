@@ -2615,6 +2615,7 @@ export const GET_JOB_SCREENING_ACCEPTANCES = gql`
         startedAt
         completedAt
         sequenceCount
+        unscreenedNoteCount
         triggeredBy
       }
       kyc {

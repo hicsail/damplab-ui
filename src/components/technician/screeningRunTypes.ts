@@ -146,6 +146,8 @@ export interface ScreeningAcceptanceScreen {
   startedAt: string;
   completedAt: string | null;
   sequenceCount: number;
+  /** The run's `unscreenedNotes.length`; 0 on records written before it was kept. */
+  unscreenedNoteCount: number;
   triggeredBy: string | null;
 }
 

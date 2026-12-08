@@ -183,15 +183,20 @@ const HOMOLOGY_TEXT: Record<BiosecurityScreeningStatus, string> = {
 export const NOTHING_TO_SCREEN_TEXT = 'Nothing to screen';
 
 /**
- * A completed run that found no DNA to screen. A run with unscreened notes (a collection threw, a
- * table could not be read) also has zero sequences, but it blocks, so it is not "nothing to screen".
+ * The rule behind "Nothing to screen", shared by a live run and the Screen half frozen on an
+ * acceptance record: unavailable only because it found no DNA. A run with unscreened notes (a
+ * collection threw, a table could not be read) also has zero sequences, but it blocks, so it is not
+ * "nothing to screen".
  */
+function foundNothingToScreen(status: BiosecurityScreeningStatus, sequenceCount: number, unscreenedNoteCount: number): boolean {
+  return status === 'UNAVAILABLE' && sequenceCount === 0 && unscreenedNoteCount === 0;
+}
+
+/** A completed run that found no DNA to screen, and whose Aclid leg is not still running. */
 export function isNothingToScreen(run: ScreeningRunCard | null | undefined): boolean {
   return (
     !!run &&
-    run.status === 'UNAVAILABLE' &&
-    run.sequenceCount === 0 &&
-    (run.unscreenedNotes ?? []).length === 0 &&
+    foundNothingToScreen(run.status, run.sequenceCount, (run.unscreenedNotes ?? []).length) &&
     run.aclid?.homologyStatus !== 'IN_PROGRESS'
   );
 }
@@ -467,7 +472,12 @@ export interface AcceptanceRecordView {
 export function acceptanceRecordView(record: ScreeningAcceptance): AcceptanceRecordView {
   const when = (value: string | null | undefined): string => formatSOWInstant(value, 'datetime');
   const { screen, kyc } = record;
-  const homologyText = screen && screen.status === 'UNAVAILABLE' && screen.sequenceCount === 0 ? NOTHING_TO_SCREEN_TEXT : screen ? biosecurityStatusLabel(screen.status) : '';
+  // No Aclid clause here, unlike the card: only a run with sequences ever has its Aclid leg in progress.
+  const homologyText = !screen
+    ? ''
+    : foundNothingToScreen(screen.status, screen.sequenceCount, screen.unscreenedNoteCount)
+      ? NOTHING_TO_SCREEN_TEXT
+      : biosecurityStatusLabel(screen.status);
   const screened = screen ? `${when(screen.completedAt ?? screen.startedAt)}${screen.triggeredBy ? ` by ${screen.triggeredBy}` : ''}` : '';
   return {
     id: record.id,

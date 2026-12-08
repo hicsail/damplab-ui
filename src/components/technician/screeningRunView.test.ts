@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatSOWInstant } from '../../utils/sowDateUtils';
-import type { JobKyc, KycCheck, ScreeningAcceptance, ScreeningRunCard } from './screeningRunTypes';
+import type { JobKyc, KycCheck, ScreeningAcceptance, ScreeningAcceptanceScreen, ScreeningRunCard } from './screeningRunTypes';
 import {
   acceptanceRecordView, aclidFindingRows, customerCardView, kycCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
   acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, staffHomologyNoteFromRun, screeningBusy, screenButtonLabel, kycButtonLabel, screenPaneView, screeningFreshnessWarning, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup
@@ -397,7 +397,7 @@ describe('acceptanceRecordView (F24, A3)', () => {
   const record: ScreeningAcceptance = {
     id: 'a1', jobId: 'j1', operationId: 'op1', acceptedAt: at, acceptedByName: 'Ada Lovelace', acceptedJobVersionNumber: 2, overridden: false,
     gateState: 'CLEAR', gateMessage: null,
-    screen: { runId: 'r1', status: 'PASSED', trigger: 'RERUN', startedAt: '2026-12-08T14:00:00.000Z', completedAt: '2026-12-08T14:02:00.000Z', sequenceCount: 3, triggeredBy: 'Sam Staff' },
+    screen: { runId: 'r1', status: 'PASSED', trigger: 'RERUN', startedAt: '2026-12-08T14:00:00.000Z', completedAt: '2026-12-08T14:02:00.000Z', sequenceCount: 3, unscreenedNoteCount: 0, triggeredBy: 'Sam Staff' },
     kyc: {
       checkId: 'k1', state: 'CURRENT', status: 'PASSED', verdict: 'no_issues_found', decisionStatus: null, startedAt: '2026-12-03T10:00:00.000Z', completedAt: '2026-12-03T10:01:00.000Z',
       triggeredBy: 'Sam Staff', fromJobId: null, fromJobName: null, name: 'Ada Lovelace', company: 'BU', email: 'ada@bu.edu'
@@ -428,12 +428,21 @@ describe('acceptanceRecordView (F24, A3)', () => {
     expect(view.kycCovered).toBe('Ada Lovelace, BU');
   });
 
-  it('says Nothing to screen for a zero-sequence screen, and Unavailable for a real one that was (F28)', () => {
+  describe('reads the Screen half by the card\'s Nothing to screen rule (F28, F29)', () => {
     const screened = `screened ${formatSOWInstant('2026-12-08T14:02:00.000Z', 'datetime')} by Sam Staff`;
-    const empty = acceptanceRecordView({ ...record, screen: { ...record.screen!, status: 'UNAVAILABLE', sequenceCount: 0 } });
-    expect(empty.homology).toBe(`Homology: Nothing to screen · ${screened}`);
-    const down = acceptanceRecordView({ ...record, screen: { ...record.screen!, status: 'UNAVAILABLE', sequenceCount: 2 } });
-    expect(down.homology).toBe(`Homology: Unavailable · ${screened}`);
+    const homologyOf = (screen: Partial<ScreeningAcceptanceScreen>): string => acceptanceRecordView({ ...record, screen: { ...record.screen!, ...screen } }).homology;
+
+    it('a zero-sequence screen with unscreened notes (the job could not be read) reads Unavailable, as the card does', () => {
+      expect(homologyOf({ status: 'UNAVAILABLE', sequenceCount: 0, unscreenedNoteCount: 1 })).toBe(`Homology: Unavailable · ${screened}`);
+    });
+
+    it('a zero-sequence screen with no notes reads Nothing to screen', () => {
+      expect(homologyOf({ status: 'UNAVAILABLE', sequenceCount: 0, unscreenedNoteCount: 0 })).toBe(`Homology: Nothing to screen · ${screened}`);
+    });
+
+    it('an unavailable screen that had sequences reads Unavailable', () => {
+      expect(homologyOf({ status: 'UNAVAILABLE', sequenceCount: 2, unscreenedNoteCount: 0 })).toBe(`Homology: Unavailable · ${screened}`);
+    });
   });
 
   it('says so when a half is missing', () => {
