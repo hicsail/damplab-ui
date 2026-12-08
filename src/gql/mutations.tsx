@@ -333,7 +333,6 @@ export const RERUN_JOB_HOMOLOGY_SCREENING = gql`
   }
 `;
 
-
 export const RUN_JOB_KYC = gql`
   mutation RunJobKyc($jobId: ID!) {
     runJobKyc(jobId: $jobId) {
@@ -342,6 +341,7 @@ export const RUN_JOB_KYC = gql`
     }
   }
 `;
+
 export const START_JOB_CUSTOMER_VERIFICATION = gql`
   mutation StartJobCustomerVerification($jobId: ID!) {
     startJobCustomerVerification(jobId: $jobId) { url }

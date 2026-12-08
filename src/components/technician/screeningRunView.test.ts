@@ -247,7 +247,37 @@ describe('screeningsFromRun', () => {
   });
 });
 
-describe('staffHomologyNoteFromRun', () => {
+describe('aclidResultLegs (M2)', () => {
+  it('credits Aclid with homology only for an Aclid screen, and with KYC only for a check with a requester', () => {
+    expect(aclidResultLegs(base, kycOf())).toEqual({ HOMOLOGY: true, CUSTOMER: true });
+    expect(aclidResultLegs({ ...base, aclid: null }, kycOf({ requesterId: null }))).toEqual({ HOMOLOGY: false, CUSTOMER: false });
+    expect(aclidResultLegs(null, null)).toEqual({ HOMOLOGY: false, CUSTOMER: false });
+  });
+});
+
+describe('staffHomologyNoteFromRun (M4)', () => {
+  it('reads the run, so a lifted run does not repeat the job row\'s stale "still running"', () => {
+    const { note } = staffHomologyNoteFromRun({ ...base, status: 'PASSED', aclid: { ...base.aclid!, homologyStatus: 'PASSED', detail: null } });
+    expect(note).toContain('cleared by Aclid');
+    expect(note).not.toContain('still running');
+  });
+  it('credits Aclid only when the run\'s SecureDNA leg is UNAVAILABLE with no batch (W1-M1)', () => {
+    const { note } = staffHomologyNoteFromRun({
+      ...base, status: 'PASSED', sequenceCount: 3,
+      aclid: { ...base.aclid!, homologyStatus: 'PASSED', detail: null },
+      secureDna: { batchId: null, status: 'UNAVAILABLE', detail: 'SecureDNA call failed' }
+    });
+    expect(note).toContain('3 sequences cleared by Aclid');
+    expect(note).not.toContain('SecureDNA and Aclid');
+  });
+  it('credits both when the SecureDNA leg has a batch (W1-M1)', () => {
+    const { note } = staffHomologyNoteFromRun({
+      ...base, status: 'PASSED', sequenceCount: 3,
+      aclid: { ...base.aclid!, homologyStatus: 'PASSED', detail: null },
+      secureDna: { batchId: 'b1', status: 'PASSED', detail: null }
+    });
+    expect(note).toContain('cleared by SecureDNA and Aclid');
+  });
   it('carries a SecureDNA backup sentence from the run', () => {
     const { backup } = staffHomologyNoteFromRun({ ...base, detail: 'SecureDNA backup (after Aclid error)', aclid: { ...base.aclid!, homologyStatus: 'UNAVAILABLE' } });
     expect(backup).toBe('SecureDNA backup (after Aclid error)');
