@@ -54,7 +54,7 @@ export default function JobFeedbackModal(props: any) {
     variables: { jobId: id }, skip: !open || !id, fetchPolicy: 'network-only'
   });
   const acceptGate = acceptanceGateView({ data: acceptanceData?.jobAcceptanceScreening, loading: acceptanceLoading, hasError: Boolean(acceptanceError) });
-  const overrideOffered = screeningOverrideOffered({ data: acceptanceData?.jobAcceptanceScreening, loading: acceptanceLoading, canScreen: can(PERMISSIONS.JobsViewAll) });
+  const overrideOffered = screeningOverrideOffered({ data: acceptanceData?.jobAcceptanceScreening, loading: acceptanceLoading, canOverride: can(PERMISSIONS.CustomersManage) });
   // Ticking the override is what lets a blocked job be accepted; the server checks the same rule.
   const acceptDisabled = acceptGate.disabled && !(overrideOffered && overrideScreening);
 

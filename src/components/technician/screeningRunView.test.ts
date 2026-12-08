@@ -192,7 +192,7 @@ describe('customerCardView (behaviour 15)', () => {
     expect(customerCardView(leg({ checks: [null, 'x', {}] })).lines).toEqual(['Verdict: no issues found']);
   });
   it('explains Not available and Not run in words', () => {
-    expect(customerCardView(leg({ status: 'NOT_AVAILABLE', verdict: null })).lines).toEqual(['Customer screening is not enabled for this Aclid account. It does not block acceptance.']);
+    expect(customerCardView(leg({ status: 'NOT_AVAILABLE', verdict: null })).lines).toEqual(['Customer screening is not enabled for this Aclid account.']);
     expect(customerCardView(leg({ status: 'NOT_RUN', verdict: null })).lines).toEqual(['This run has no Aclid screen to attach it to.']);
   });
   it('shows the reason when unavailable', () => {
@@ -324,18 +324,18 @@ describe('acceptanceGateView (behaviour 13)', () => {
 
 describe('screeningOverrideOffered', () => {
   it('pins the label the setup doc quotes', () => expect(OVERRIDE_SCREENING_LABEL).toBe('Override screening and accept anyway'));
-  it.each(['NOT_RUN', 'IN_PROGRESS', 'NOT_PASSED', 'STALE'] as const)('offers it to biosecurity staff when the gate is %s', (state) => {
-    expect(screeningOverrideOffered({ data: { state, message: 'm' }, loading: false, canScreen: true })).toBe(true);
+  it.each(['NOT_RUN', 'IN_PROGRESS', 'NOT_PASSED', 'STALE'] as const)('offers it to an Administrator when the gate is %s', (state) => {
+    expect(screeningOverrideOffered({ data: { state, message: 'm' }, loading: false, canOverride: true })).toBe(true);
   });
   it.each(['CLEAR', 'NOT_REQUIRED'] as const)('does not offer it when the gate is %s', (state) => {
-    expect(screeningOverrideOffered({ data: { state, message: null }, loading: false, canScreen: true })).toBe(false);
+    expect(screeningOverrideOffered({ data: { state, message: null }, loading: false, canOverride: true })).toBe(false);
   });
-  it('never offers it without jobs:view-all', () => {
-    expect(screeningOverrideOffered({ data: { state: 'NOT_RUN', message: 'm' }, loading: false, canScreen: false })).toBe(false);
+  it('never offers it to a Technician (A4)', () => {
+    expect(screeningOverrideOffered({ data: { state: 'NOT_RUN', message: 'm' }, loading: false, canOverride: false })).toBe(false);
   });
   it('does not offer it while loading or with no answer', () => {
-    expect(screeningOverrideOffered({ data: undefined, loading: true, canScreen: true })).toBe(false);
-    expect(screeningOverrideOffered({ data: undefined, loading: false, canScreen: true })).toBe(false);
+    expect(screeningOverrideOffered({ data: undefined, loading: true, canOverride: true })).toBe(false);
+    expect(screeningOverrideOffered({ data: undefined, loading: false, canOverride: true })).toBe(false);
   });
 });
 

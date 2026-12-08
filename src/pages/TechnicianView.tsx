@@ -1116,21 +1116,24 @@ export default function TechnicianView() {
                 >
                   View/Edit Job
                 </Button>
-                <Button
-                  variant="contained"
-                  size="small"
-                  color="error"
-                  startIcon={<RateReviewIcon />}
-                  onClick={handleOpenModal}
-                  disabled={
-                    !["SUBMITTED", "CHANGES_REQUESTED", "ACCEPTED"].includes(
-                      jobState ?? "",
-                    )
-                  }
-                  sx={railBtnSx}
-                >
-                  Review Job
-                </Button>
+                {/* Reviewing is the Administrator's (reviewJob is @Roles(DamplabStaff)); a Technician is refused. */}
+                {can(PERMISSIONS.CustomersManage) && (
+                  <Button
+                    variant="contained"
+                    size="small"
+                    color="error"
+                    startIcon={<RateReviewIcon />}
+                    onClick={handleOpenModal}
+                    disabled={
+                      !["SUBMITTED", "CHANGES_REQUESTED", "ACCEPTED"].includes(
+                        jobState ?? "",
+                      )
+                    }
+                    sx={railBtnSx}
+                  >
+                    Review Job
+                  </Button>
+                )}
                 {/* The client asked for the editor. Granting it is an
                                 ordinary review decision (Request edits), so this
                                 only says a request is outstanding — it is cleared

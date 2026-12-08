@@ -245,7 +245,7 @@ const CUSTOMER_VIEW: Record<CustomerScreeningStatus, { tone: BiosecurityScreenin
   UNAVAILABLE: { tone: 'UNAVAILABLE', text: 'Unavailable' }
 };
 
-const NOT_AVAILABLE_LINE = 'Customer screening is not enabled for this Aclid account. It does not block acceptance.';
+const NOT_AVAILABLE_LINE = 'Customer screening is not enabled for this Aclid account.';
 const NOT_RUN_LINE = 'This run has no Aclid screen to attach it to.';
 /** A run written before the customer leg existed, or by a path that never runs it, has no leg at all. */
 const NO_LEG_TEXT = 'Not part of this run';
@@ -439,15 +439,15 @@ export const OVERRIDE_SCREENING_LABEL = 'Override screening and accept anyway';
 
 /**
  * Whether the Review modal offers the screening override: only once the gate has answered that it
- * blocks, and only to jobs:view-all; the server lets every Administrator override.
+ * blocks, and only to an Administrator (`canOverride`); the server refuses a Technician (A4).
  */
 export function screeningOverrideOffered(args: {
   data: JobAcceptanceScreening | null | undefined;
   loading: boolean;
-  canScreen: boolean;
+  canOverride: boolean;
 }): boolean {
-  const { data, loading, canScreen } = args;
-  if (!canScreen || loading || !data) return false;
+  const { data, loading, canOverride } = args;
+  if (!canOverride || loading || !data) return false;
   return data.state !== 'CLEAR' && data.state !== 'NOT_REQUIRED';
 }
 
