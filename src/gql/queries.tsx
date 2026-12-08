@@ -2585,6 +2585,46 @@ export const GET_JOB_SCREENING_FRESHNESS = gql`
   }
 `;
 
+export const GET_JOB_SCREENING_ACCEPTANCES = gql`
+  query JobScreeningAcceptances($jobId: ID!) {
+    jobScreeningAcceptances(jobId: $jobId) {
+      id
+      jobId
+      operationId
+      acceptedAt
+      acceptedByName
+      acceptedJobVersionNumber
+      overridden
+      gateState
+      gateMessage
+      screen {
+        runId
+        status
+        trigger
+        startedAt
+        completedAt
+        sequenceCount
+        triggeredBy
+      }
+      kyc {
+        checkId
+        state
+        status
+        verdict
+        decisionStatus
+        startedAt
+        completedAt
+        triggeredBy
+        fromJobId
+        fromJobName
+        name
+        company
+        email
+      }
+    }
+  }
+`;
+
 export const GET_JOB_KYC = gql`
   query JobKyc($jobId: ID!) {
     jobKyc(jobId: $jobId) {

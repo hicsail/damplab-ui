@@ -96,6 +96,15 @@ export interface ScreeningRunDetail extends ScreeningRunSummary {
   secureDna: ScreeningRunSecureDnaLeg | null;
   customer: ScreeningRunCustomerLeg | null;
   unscreenedNotes: string[];
+  /** Set when this run's sequence text was not kept; null for runs that kept it and for runs from before it was kept. */
+  sequenceTextNote?: string | null;
+}
+
+/** One screened sequence's text, from `screeningRunSequences` (staff, run details only). */
+export interface ScreeningRunSequenceText {
+  runId: string;
+  name: string;
+  sequence: string;
 }
 
 /** What GET_SCREENING_RUN_CARD selects: the newest run's card, without the raw reports. */
@@ -127,4 +136,47 @@ export interface JobAcceptanceScreening {
 export interface JobScreeningFreshness {
   changedSinceLastScreen: boolean;
   lastScreenedAt: string | null;
+}
+
+/** The Screen half frozen on an acceptance record. */
+export interface ScreeningAcceptanceScreen {
+  runId: string;
+  status: BiosecurityScreeningStatus;
+  trigger: ScreeningRunTrigger;
+  startedAt: string;
+  completedAt: string | null;
+  sequenceCount: number;
+  triggeredBy: string | null;
+}
+
+/** The KYC half frozen on an acceptance record; `company` is the institute the check covered. */
+export interface ScreeningAcceptanceKyc {
+  checkId: string;
+  state: JobKycState;
+  status: CustomerScreeningStatus;
+  verdict: string | null;
+  decisionStatus: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  triggeredBy: string | null;
+  fromJobId: string | null;
+  fromJobName: string | null;
+  name: string;
+  company: string;
+  email: string | null;
+}
+
+/** What `jobScreeningAcceptances` answers, newest first: the screening a job was accepted on (amendment A3). */
+export interface ScreeningAcceptance {
+  id: string;
+  jobId: string;
+  operationId: string;
+  acceptedAt: string;
+  acceptedByName: string;
+  acceptedJobVersionNumber: number | null;
+  overridden: boolean;
+  gateState: JobAcceptanceScreeningState;
+  gateMessage: string | null;
+  screen: ScreeningAcceptanceScreen | null;
+  kyc: ScreeningAcceptanceKyc | null;
 }

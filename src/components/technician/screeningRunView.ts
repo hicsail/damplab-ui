@@ -9,7 +9,7 @@ import {
 } from './biosecurityStatus';
 import { ACLID_FRAMEWORK_LABELS, ACLID_REASON_CODES } from './aclidReasonCodes';
 import type { ChipStatusColor } from '../../utils/technicianProcessStatus';
-import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
+import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningAcceptance, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
 import type { ScreeningBatch } from '../../securedna/types';
 
 export const NO_SCREENINGS_TEXT = 'No screenings recorded yet';
@@ -449,4 +449,32 @@ export function screeningOverrideOffered(args: {
   const { data, loading, canScreen } = args;
   if (!canScreen || loading || !data) return false;
   return data.state !== 'CLEAR' && data.state !== 'NOT_REQUIRED';
+}
+
+export interface AcceptanceRecordView {
+  id: string;
+  accepted: string;
+  /** The gate message an override passed; null for a plain acceptance. */
+  overrideMessage: string | null;
+  homology: string;
+  kyc: string;
+  kycFromJob: { id: string; name: string } | null;
+  /** Who the KYC covered: name, institute, email. */
+  kycCovered: string | null;
+}
+
+/** One acceptance record in plain words: when and by whom, and the Screen and KYC it was accepted on. */
+export function acceptanceRecordView(record: ScreeningAcceptance): AcceptanceRecordView {
+  const when = (value: string | null | undefined): string => formatSOWInstant(value, 'datetime');
+  const { screen, kyc } = record;
+  const screened = screen ? `${when(screen.completedAt ?? screen.startedAt)}${screen.triggeredBy ? ` by ${screen.triggeredBy}` : ''}` : '';
+  return {
+    id: record.id,
+    accepted: `Accepted ${when(record.acceptedAt)} by ${record.acceptedByName}${record.overridden ? ' · screening override' : ''}`,
+    overrideMessage: record.overridden ? record.gateMessage : null,
+    homology: screen ? `Homology: ${biosecurityStatusLabel(screen.status)} · screened ${screened}` : 'Homology: no screen on record',
+    kyc: kyc ? `KYC: ${(CUSTOMER_VIEW[kyc.status] ?? CUSTOMER_VIEW.UNAVAILABLE).text} ${when(kyc.completedAt ?? kyc.startedAt)}` : 'KYC: none on record',
+    kycFromJob: kyc?.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null,
+    kycCovered: kyc ? [kyc.name, kyc.company, kyc.email].filter(Boolean).join(', ') || null : null
+  };
 }

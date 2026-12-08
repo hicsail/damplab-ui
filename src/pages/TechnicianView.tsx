@@ -47,6 +47,7 @@ import {
   GET_SCREENING_RUN_CARD,
   GET_JOB_ACCEPTANCE_SCREENING,
   GET_JOB_KYC,
+  GET_JOB_SCREENING_ACCEPTANCES,
   GET_JOB_SCREENING_FRESHNESS,
 } from "../gql/queries";
 import {
@@ -155,9 +156,10 @@ import { GET_SCREENING_BATCH } from "../securedna/SequencesQueries";
 import ScreeningHistory from "../components/technician/ScreeningHistory";
 import ScreeningRunDetailsModal from "../components/technician/ScreeningRunDetailsModal";
 import ScreeningResults from "../components/technician/ScreeningResults";
+import ScreeningAcceptanceRecords from "../components/technician/ScreeningAcceptanceRecords";
 import ReportingOptionsDialog from "../components/technician/ReportingOptionsDialog";
 import CopyVerificationLinkButton from "../components/technician/CopyVerificationLinkButton";
-import type { JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
+import type { JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningAcceptance, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
 import {
   screeningBusy,
   screenButtonLabel,
@@ -387,6 +389,12 @@ export default function TechnicianView() {
     fetchPolicy: "network-only",
   });
   const kyc = kycData?.jobKyc ?? null;
+  const { data: acceptanceRecordsData, refetch: refetchAcceptanceRecords } = useQuery<{ jobScreeningAcceptances: ScreeningAcceptance[] }>(GET_JOB_SCREENING_ACCEPTANCES, {
+    variables: { jobId: id },
+    skip: !id || !showBiosecurity,
+    fetchPolicy: "network-only",
+  });
+  const acceptanceRecords = acceptanceRecordsData?.jobScreeningAcceptances ?? [];
   const { data: freshnessData, refetch: refetchFreshness } = useQuery<{ jobScreeningFreshness: JobScreeningFreshness }>(GET_JOB_SCREENING_FRESHNESS, {
     variables: { jobId: id },
     skip: !id || !showBiosecurity,
@@ -556,6 +564,7 @@ export default function TechnicianView() {
       newestRunId ? refetchNewestRun() : Promise.resolve(),
       refetchAcceptance(),
       refetchKyc(),
+      refetchAcceptanceRecords(),
       refetchFreshness(),
     ]);
   };
@@ -1432,7 +1441,10 @@ export default function TechnicianView() {
             demoRun ? (
               <BiosecurityDemoStages demo={demoRun} />
             ) : (
-              <ScreeningResults run={newestRun} kyc={kyc} />
+              <>
+                <ScreeningResults run={newestRun} kyc={kyc} />
+                <ScreeningAcceptanceRecords records={acceptanceRecords} />
+              </>
             )
           }
         />

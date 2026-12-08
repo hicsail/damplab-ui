@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { formatSOWInstant } from '../../utils/sowDateUtils';
-import type { JobKyc, KycCheck, ScreeningRunCard } from './screeningRunTypes';
+import type { JobKyc, KycCheck, ScreeningAcceptance, ScreeningRunCard } from './screeningRunTypes';
 import {
-  aclidFindingRows, customerCardView, kycCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
+  acceptanceRecordView, aclidFindingRows, customerCardView, kycCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
   acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, staffHomologyNoteFromRun, screeningBusy, screenButtonLabel, kycButtonLabel, screenPaneView, screeningFreshnessWarning, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup
 } from './screeningRunView';
 
@@ -389,5 +389,50 @@ describe('screeningFreshnessWarning (behaviour 8)', () => {
   it('nothing when unchanged or not yet known', () => {
     expect(screeningFreshnessWarning({ changedSinceLastScreen: false, lastScreenedAt: '2026-12-01T15:04:00.000Z' })).toBeNull();
     expect(screeningFreshnessWarning(null)).toBeNull();
+  });
+});
+
+describe('acceptanceRecordView (F24, A3)', () => {
+  const at = '2026-12-08T15:04:00.000Z';
+  const record: ScreeningAcceptance = {
+    id: 'a1', jobId: 'j1', operationId: 'op1', acceptedAt: at, acceptedByName: 'Ada Lovelace', acceptedJobVersionNumber: 2, overridden: false,
+    gateState: 'CLEAR', gateMessage: null,
+    screen: { runId: 'r1', status: 'PASSED', trigger: 'RERUN', startedAt: '2026-12-08T14:00:00.000Z', completedAt: '2026-12-08T14:02:00.000Z', sequenceCount: 3, triggeredBy: 'Sam Staff' },
+    kyc: {
+      checkId: 'k1', state: 'CURRENT', status: 'PASSED', verdict: 'no_issues_found', decisionStatus: null, startedAt: '2026-12-03T10:00:00.000Z', completedAt: '2026-12-03T10:01:00.000Z',
+      triggeredBy: 'Sam Staff', fromJobId: null, fromJobName: null, name: 'Ada Lovelace', company: 'BU', email: 'ada@bu.edu'
+    }
+  };
+
+  it('reads a plain acceptance in plain words', () => {
+    expect(acceptanceRecordView(record)).toEqual({
+      id: 'a1',
+      accepted: `Accepted ${formatSOWInstant(at, 'datetime')} by Ada Lovelace`,
+      overrideMessage: null,
+      homology: `Homology: Passed · screened ${formatSOWInstant('2026-12-08T14:02:00.000Z', 'datetime')} by Sam Staff`,
+      kyc: `KYC: Passed ${formatSOWInstant('2026-12-03T10:01:00.000Z', 'datetime')}`,
+      kycFromJob: null,
+      kycCovered: 'Ada Lovelace, BU, ada@bu.edu'
+    });
+  });
+
+  it('marks an override and carries the gate message it passed', () => {
+    const view = acceptanceRecordView({ ...record, overridden: true, gateState: 'NOT_RUN', gateMessage: 'This job has not been screened. Press Screen before accepting it.' });
+    expect(view.accepted).toBe(`Accepted ${formatSOWInstant(at, 'datetime')} by Ada Lovelace · screening override`);
+    expect(view.overrideMessage).toBe('This job has not been screened. Press Screen before accepting it.');
+  });
+
+  it('names the job a KYC was reused from, and drops the missing email', () => {
+    const view = acceptanceRecordView({ ...record, kyc: { ...record.kyc!, fromJobId: 'j0', fromJobName: 'Earlier job', email: null } });
+    expect(view.kycFromJob).toEqual({ id: 'j0', name: 'Earlier job' });
+    expect(view.kycCovered).toBe('Ada Lovelace, BU');
+  });
+
+  it('says so when a half is missing', () => {
+    const view = acceptanceRecordView({ ...record, screen: null, kyc: null });
+    expect(view.homology).toBe('Homology: no screen on record');
+    expect(view.kyc).toBe('KYC: none on record');
+    expect(view.kycCovered).toBeNull();
+    expect(view.kycFromJob).toBeNull();
   });
 });
