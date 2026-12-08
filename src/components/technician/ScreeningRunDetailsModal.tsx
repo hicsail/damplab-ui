@@ -68,7 +68,7 @@ export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading
   const hasDetails = !!aclid?.details && typeof aclid.details === 'object';
   const findings = aclidFindingRows(aclid?.findings);
   const materials = materialRows(aclid?.materialSummary);
-  const customer = customerCardView(run);
+  const customer = run.customer ? customerCardView(run) : null;
 
   return (
     <Stack spacing={2}>
@@ -257,16 +257,18 @@ export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading
         )}
       </Box>
 
-      <Box>
-        <Typography variant="h6">Customer</Typography>
-        <Stack spacing={0.5}>
-          <Typography variant="body2">{customer.statusText}</Typography>
-          {customer.lines.map((line) => (
-            <Typography key={line} variant="body2" color="text.secondary">{line}</Typography>
-          ))}
-          {run.customer?.decisionStatus && <Typography variant="body2">Decision: {run.customer.decisionStatus}</Typography>}
-        </Stack>
-      </Box>
+      {run.customer && customer && (
+        <Box>
+          <Typography variant="h6">Customer</Typography>
+          <Stack spacing={0.5}>
+            <Typography variant="body2">{customer.statusText}</Typography>
+            {customer.lines.map((line) => (
+              <Typography key={line} variant="body2" color="text.secondary">{line}</Typography>
+            ))}
+            {run.customer.decisionStatus && <Typography variant="body2">Decision: {run.customer.decisionStatus}</Typography>}
+          </Stack>
+        </Box>
+      )}
     </Stack>
   );
 }

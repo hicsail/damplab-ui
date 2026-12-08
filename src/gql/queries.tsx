@@ -2573,3 +2573,30 @@ export const GET_JOB_ACCEPTANCE_SCREENING = gql`
     }
   }
 `;
+
+export const GET_JOB_KYC = gql`
+  query JobKyc($jobId: ID!) {
+    jobKyc(jobId: $jobId) {
+      state
+      message
+      fromJobId
+      fromJobName
+      check {
+        id
+        jobId
+        customerEmail
+        status
+        requesterId
+        verdict
+        decisionStatus
+        checks
+        counts
+        detail
+        screenId
+        triggeredBy
+        startedAt
+        completedAt
+      }
+    }
+  }
+`;

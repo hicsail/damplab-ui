@@ -46,6 +46,7 @@ import {
   GET_SCREENING_RUN,
   GET_SCREENING_RUN_CARD,
   GET_JOB_ACCEPTANCE_SCREENING,
+  GET_JOB_KYC,
 } from "../gql/queries";
 import {
   JobSubmitterSummary,
@@ -156,7 +157,7 @@ import ScreeningRunDetailsModal from "../components/technician/ScreeningRunDetai
 import ScreeningResults from "../components/technician/ScreeningResults";
 import ReportingOptionsDialog from "../components/technician/ReportingOptionsDialog";
 import CopyVerificationLinkButton from "../components/technician/CopyVerificationLinkButton";
-import type { JobAcceptanceScreening, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
+import type { JobAcceptanceScreening, JobKyc, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
 import {
   NOT_SCREENED_TEXT,
   screeningBusy,
@@ -380,6 +381,12 @@ export default function TechnicianView() {
     fetchPolicy: "network-only",
   });
   const acceptance = acceptanceData?.jobAcceptanceScreening ?? null;
+  const { data: kycData, refetch: refetchKyc } = useQuery<{ jobKyc: JobKyc }>(GET_JOB_KYC, {
+    variables: { jobId: id },
+    skip: !id || !showBiosecurity,
+    fetchPolicy: "network-only",
+  });
+  const kyc = kycData?.jobKyc ?? null;
   const [loadScreeningRun, { data: screeningRunData, loading: screeningRunLoading, error: screeningRunError }] =
     useLazyQuery<{ screeningRun: ScreeningRunDetail | null }>(GET_SCREENING_RUN, { fetchPolicy: "network-only" });
   const [loadRunBatch, { data: runBatchData, loading: runBatchLoading }] =
@@ -542,6 +549,7 @@ export default function TechnicianView() {
       refetchScreeningRuns(),
       newestRunId ? refetchNewestRun() : Promise.resolve(),
       refetchAcceptance(),
+      refetchKyc(),
     ]);
   };
 
@@ -841,7 +849,7 @@ export default function TechnicianView() {
   const jobStatusPaneColor = chipStatusBackground(
     jobData ? jobStatusColor(jobState) : "default",
   );
-  // Homology and Customer are the screenings with something behind them:
+  // Homology and KYC are the screenings with something behind them:
   // SecureDNA and Aclid run on submission and the job carries their verdicts.
   // The other three are placeholders.
   const aclid = jobData?.aclidScreening ?? null;
@@ -849,7 +857,7 @@ export default function TechnicianView() {
   const hasRuns = screeningRuns.length > 0;
   const runsLoaded = screeningRunsData !== undefined;
   const noRuns = runsLoaded && !hasRuns;
-  const biosecurity = screeningsFromRun(jobData, newestRun, noRuns);
+  const biosecurity = screeningsFromRun(jobData, newestRun, noRuns, kyc);
   const biosecurityComposite = compositeBiosecurityStatus(biosecurity);
   // Homology's line names the provider that answered: SecureDNA's summary,
   // Aclid's regulatory verdict when it screened, and the SecureDNA-backup
@@ -1314,7 +1322,7 @@ export default function TechnicianView() {
               {/* A glance at the five, in card order. The labels live in
                                 the details below; repeating them here would make the
                                 collapsed card the same list twice. Homology opens the
-                                SecureDNA batch; Customer opens the newest run's details. */}
+                                SecureDNA batch; KYC only shows its status. */}
               <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", mt: 1 }}>
                 {BIOSECURITY_SCREENINGS.map((screening) => {
                   const statusLabel = biosecurityStatusLabel(
@@ -1326,13 +1334,7 @@ export default function TechnicianView() {
                           label: "View homology screening details",
                           onClick: handleHomologyDetails,
                         }
-                      : screening.key === "CUSTOMER" && hasRuns
-                        ? {
-                            label: "View screening run details",
-                            onClick: () =>
-                              void handleOpenScreeningRun(screeningRuns[0].id),
-                          }
-                        : null;
+                      : null;
                   const title = action
                     ? `${action.label} — ${statusLabel}`
                     : `${screening.label}: ${statusLabel}`;
@@ -1375,7 +1377,7 @@ export default function TechnicianView() {
               >
                 {screeningButtonLabel(screeningRuns.length, homologyBusy)}
               </Button>
-              {showRefreshResults(newestRun) && (
+              {showRefreshResults(newestRun, kyc) && (
                 <Button
                   variant="outlined"
                   size="small"
@@ -1428,7 +1430,7 @@ export default function TechnicianView() {
             demoRun ? (
               <BiosecurityDemoStages demo={demoRun} />
             ) : (
-              <ScreeningResults run={newestRun} />
+              <ScreeningResults run={newestRun} kyc={kyc} />
             )
           }
         />

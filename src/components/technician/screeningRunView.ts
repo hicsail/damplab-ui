@@ -7,7 +7,7 @@ import {
   type BiosecurityScreenings
 } from './biosecurityStatus';
 import { ACLID_FRAMEWORK_LABELS, ACLID_REASON_CODES } from './aclidReasonCodes';
-import type { CustomerScreeningStatus, JobAcceptanceScreening, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
+import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKyc, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
 import type { ScreeningBatch } from '../../securedna/types';
 
 export const NO_SCREENINGS_TEXT = 'No screenings recorded yet';
@@ -251,7 +251,26 @@ const NO_LEG_LINE = 'Customer screening was not part of this run.';
 const CHECK_STATES: Record<string, string> = { confirmed: 'Confirmed', could_not_confirm: 'Could not confirm', issue: 'Issue', not_run: 'Not run' };
 const CHECK_GROUPS: Record<string, string> = { person: 'Person', institution: 'Institution' };
 
-/** The Customer card for a run: Aclid's verdict, then each person and institution check. */
+/** The verdict and each person and institution check of a customer result, then its detail when it did not pass. */
+function customerResultLines(leg: { status: CustomerScreeningStatus; verdict: string | null; checks: unknown; detail: string | null }): string[] {
+  const lines: string[] = [];
+  if (leg.verdict) lines.push(`Verdict: ${leg.verdict.replace(/_/g, ' ')}`);
+  if (Array.isArray(leg.checks)) {
+    for (const c of leg.checks) {
+      if (!isObject(c)) continue;
+      const finding = str(c.finding);
+      if (!finding) continue;
+      const group = str(c.group);
+      const state = str(c.state);
+      const label = [group && (CHECK_GROUPS[group] ?? group), state && (CHECK_STATES[state] ?? state)].filter(Boolean).join(' · ');
+      lines.push(label ? `${label}: ${finding}` : finding);
+    }
+  }
+  if (leg.detail && leg.status !== 'PASSED') lines.push(leg.detail);
+  return lines;
+}
+
+/** The Customer section of a run written before KYC moved to its own check: Aclid's verdict, then each check. */
 export function customerCardView(run: ScreeningRunCard | null): ScreeningCardView {
   if (!run) return { status: 'UNAVAILABLE', statusText: NOT_SCREENED_TEXT, lines: [] };
   const leg = run.customer;
@@ -260,33 +279,43 @@ export function customerCardView(run: ScreeningRunCard | null): ScreeningCardVie
   const lines: string[] = [];
   if (leg.status === 'NOT_AVAILABLE') lines.push(NOT_AVAILABLE_LINE);
   else if (leg.status === 'NOT_RUN') lines.push(NOT_RUN_LINE);
-  else {
-    if (leg.verdict) lines.push(`Verdict: ${leg.verdict.replace(/_/g, ' ')}`);
-    if (Array.isArray(leg.checks)) {
-      for (const c of leg.checks) {
-        if (!isObject(c)) continue;
-        const finding = str(c.finding);
-        if (!finding) continue;
-        const group = str(c.group);
-        const state = str(c.state);
-        const label = [group && (CHECK_GROUPS[group] ?? group), state && (CHECK_STATES[state] ?? state)].filter(Boolean).join(' · ');
-        lines.push(label ? `${label}: ${finding}` : finding);
-      }
-    }
-    if (leg.detail && leg.status !== 'PASSED') lines.push(leg.detail);
-  }
+  else lines.push(...customerResultLines(leg));
   return { status: tone, statusText: text, lines };
+}
+
+const KYC_NOT_RUN_LINE = 'KYC has not been run for this customer.';
+const KYC_NOT_AVAILABLE_LINE = "KYC is not enabled on the lab's Aclid account.";
+const KYC_DETAILS_CHANGED_LINE = "The customer's name, institute or email changed after this KYC. Run KYC again.";
+const KYC_EXPIRED_LINE = 'This KYC is more than 12 months old. Run KYC again.';
+
+/** The KYC card: the customer's check from `jobKyc`, and the job it was reused from when it was not run for this one. */
+export function kycCardView(kyc: JobKyc | null): ScreeningCardView & { fromJob: { id: string; name: string } | null } {
+  const check = kyc?.check;
+  if (!kyc || !check) return { status: 'UNAVAILABLE', statusText: 'Not run', lines: [KYC_NOT_RUN_LINE], fromJob: null };
+  const fromJob = kyc.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null;
+  const ran = `Run ${formatSOWInstant(check.startedAt, 'datetime')}${check.triggeredBy ? ` by ${check.triggeredBy}` : ''}`;
+  if (kyc.state === 'DETAILS_CHANGED') return { status: 'UNAVAILABLE', statusText: 'Details changed', lines: [ran, KYC_DETAILS_CHANGED_LINE], fromJob };
+  if (kyc.state === 'EXPIRED') return { status: 'UNAVAILABLE', statusText: 'Expired', lines: [ran, KYC_EXPIRED_LINE], fromJob };
+  const { tone, text } = CUSTOMER_VIEW[check.status] ?? CUSTOMER_VIEW.UNAVAILABLE;
+  const lines = [ran, ...(check.status === 'NOT_AVAILABLE' ? [KYC_NOT_AVAILABLE_LINE] : customerResultLines(check))];
+  return { status: tone, statusText: text, lines, fromJob };
 }
 
 /**
  * The pane's glance statuses: the run's when there is one, the job's own fields otherwise. Once the
- * runs query has answered with none (`noRuns`), the job's old Homology and Customer rows are not a
- * result the gate accepts, so both read unavailable beside "Not screened".
+ * runs query has answered with none (`noRuns`), the job's old Homology row is not a result the gate
+ * accepts, so it reads unavailable beside "Not screened". KYC is the customer's, not the run's: it
+ * always comes from `jobKyc`.
  */
-export function screeningsFromRun(job: Parameters<typeof biosecurityFromJob>[0], run: ScreeningRunCard | null, noRuns = false): BiosecurityScreenings {
-  const fromJob = biosecurityFromJob(job);
-  if (!run) return noRuns ? { ...fromJob, HOMOLOGY: 'UNAVAILABLE', CUSTOMER: 'UNAVAILABLE' } : fromJob;
-  return { ...fromJob, HOMOLOGY: homologyCardView(run).status, CUSTOMER: customerCardView(run).status };
+export function screeningsFromRun(
+  job: Parameters<typeof biosecurityFromJob>[0],
+  run: ScreeningRunCard | null,
+  noRuns = false,
+  kyc: JobKyc | null = null
+): BiosecurityScreenings {
+  const fromJob = { ...biosecurityFromJob(job), CUSTOMER: kycCardView(kyc).status };
+  if (!run) return noRuns ? { ...fromJob, HOMOLOGY: 'UNAVAILABLE' } : fromJob;
+  return { ...fromJob, HOMOLOGY: homologyCardView(run).status };
 }
 
 /**
@@ -300,8 +329,8 @@ export function paneStatusLabel(composite: BiosecurityScreeningStatus, run: Scre
 }
 
 /** Which cards carry the Aclid mark: only a leg that has an Aclid result. */
-export function aclidResultLegs(run: ScreeningRunCard | null): { HOMOLOGY: boolean; CUSTOMER: boolean } {
-  return { HOMOLOGY: Boolean(run?.aclid?.screenId), CUSTOMER: Boolean(run?.customer?.requesterId) };
+export function aclidResultLegs(run: ScreeningRunCard | null, kyc: JobKyc | null = null): { HOMOLOGY: boolean; CUSTOMER: boolean } {
+  return { HOMOLOGY: Boolean(run?.aclid?.screenId), CUSTOMER: Boolean(kyc?.check?.requesterId) };
 }
 
 /**
@@ -336,11 +365,11 @@ export function screeningButtonLabel(runCount: number, busy: boolean): 'Screenin
   return runCount === 0 ? 'Run screening' : 'Rerun screening';
 }
 
-/** Refresh re-reads Aclid's customer verdict and screen; worth offering only while one of them is still open. */
-export function showRefreshResults(run: ScreeningRunCard | null): boolean {
-  if (!run) return false;
-  const customer = run.customer?.status;
-  return customer === 'IN_PROGRESS' || customer === 'NEEDS_REVIEW' || run.aclid?.homologyStatus === 'IN_PROGRESS';
+/** Refresh re-reads Aclid's KYC verdict and screen; worth offering only while one of them is still open. */
+export function showRefreshResults(run: ScreeningRunCard | null, kyc: JobKyc | null = null): boolean {
+  if (run?.aclid?.homologyStatus === 'IN_PROGRESS') return true;
+  const check = kyc?.check;
+  return Boolean(check?.requesterId) && (check?.status === 'IN_PROGRESS' || check?.status === 'NEEDS_REVIEW');
 }
 
 /**

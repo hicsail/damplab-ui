@@ -61,6 +61,35 @@ export interface ScreeningRunCustomerLeg {
   detail: string | null;
 }
 
+export type JobKycState = 'CURRENT' | 'NONE' | 'IN_PROGRESS' | 'NOT_PASSED' | 'NOT_AVAILABLE' | 'DETAILS_CHANGED' | 'EXPIRED';
+
+/** Hand-written mirror of the backend's KycCheck (src/job/kyc-check.model.ts): Aclid's per-customer check. */
+export interface KycCheck {
+  id: string;
+  jobId: string;
+  customerEmail: string;
+  status: CustomerScreeningStatus;
+  requesterId: string | null;
+  verdict: string | null;
+  decisionStatus: string | null;
+  checks: unknown;
+  counts: unknown;
+  detail: string | null;
+  screenId: string | null;
+  triggeredBy: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+/** What `jobKyc` answers: the customer's KYC state for a job, and the job it was reused from, if any. */
+export interface JobKyc {
+  state: JobKycState;
+  message: string | null;
+  check: KycCheck | null;
+  fromJobId: string | null;
+  fromJobName: string | null;
+}
+
 export interface ScreeningRunDetail extends ScreeningRunSummary {
   sequences: ScreeningRunSequence[];
   aclid: ScreeningRunAclidLeg | null;

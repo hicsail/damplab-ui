@@ -3,7 +3,7 @@ import type { ChipStatusColor } from '../../utils/technicianProcessStatus';
 /**
  * Biosecurity screening statuses for the technician card.
  *
- * Homology and Customer read from the job; the other three screenings still
+ * Homology reads from the job (KYC from jobKyc); the other three screenings still
  * report `PLACEHOLDER_BIOSECURITY` until their backends exist.
  */
 
@@ -33,7 +33,7 @@ export const BIOSECURITY_SCREENING_GROUPS: ReadonlyArray<BiosecurityScreeningGro
     label: 'Primary Screening',
     screenings: Object.freeze([
       { key: 'HOMOLOGY' as const, label: 'Homology' },
-      { key: 'CUSTOMER' as const, label: 'Customer' }
+      { key: 'CUSTOMER' as const, label: 'KYC' }
     ])
   }),
   Object.freeze({
@@ -95,8 +95,8 @@ export function compositeBiosecurityStatus(
 }
 
 /**
- * The four screenings that have no implementation behind them yet, plus Customer
- * when Aclid has not reported. Homology is real — see `biosecurityFromJob` — so
+ * The four screenings that have no implementation behind them yet, plus KYC,
+ * which comes from `jobKyc` rather than from the job. Homology is real — see `biosecurityFromJob` — so
  * it is deliberately absent here rather than carrying a fake value.
  */
 export const PLACEHOLDER_BIOSECURITY: Omit<BiosecurityScreenings, 'HOMOLOGY'> = Object.freeze({
@@ -154,8 +154,7 @@ export function biosecurityFromJob(
 ): BiosecurityScreenings {
   return {
     ...PLACEHOLDER_BIOSECURITY,
-    HOMOLOGY: homologyStatusFrom(job?.homologyScreening),
-    CUSTOMER: homologyStatusFrom({ status: job?.aclidScreening?.customerStatus })
+    HOMOLOGY: homologyStatusFrom(job?.homologyScreening)
   };
 }
 

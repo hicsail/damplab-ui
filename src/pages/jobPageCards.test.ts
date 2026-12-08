@@ -39,4 +39,11 @@ describe('staff job page (behaviours 2, 3)', () => {
     expect(technicianView).not.toContain('openHostedVerification');
     expect(technicianView).toContain('START_JOB_CUSTOMER_VERIFICATION');
   });
+
+  it('the KYC card reads jobKyc, fresh from the network, behind the same gate (behaviour 13)', () => {
+    expect(technicianView).toMatch(/GET_JOB_KYC[\s\S]{0,200}skip: !id \|\| !showBiosecurity[\s\S]{0,80}fetchPolicy: ["']network-only["']/);
+    expect(technicianView).toContain('refetchKyc()');
+    expect(technicianView).toContain('<ScreeningResults run={newestRun} kyc={kyc} />');
+    expect(technicianView).toContain('showRefreshResults(newestRun, kyc)');
+  });
 });

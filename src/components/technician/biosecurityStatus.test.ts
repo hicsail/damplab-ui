@@ -94,7 +94,7 @@ describe('BIOSECURITY_SCREENING_GROUPS', () => {
   });
 
   it('orders each group the way the card reads it', () => {
-    expect(BIOSECURITY_SCREENING_GROUPS[0].screenings.map((s) => s.label)).toEqual(['Homology', 'Customer']);
+    expect(BIOSECURITY_SCREENING_GROUPS[0].screenings.map((s) => s.label)).toEqual(['Homology', 'KYC']);
     expect(BIOSECURITY_SCREENING_GROUPS[1].screenings.map((s) => s.label)).toEqual([
       'Metadata',
       'Watermarking',
@@ -105,7 +105,7 @@ describe('BIOSECURITY_SCREENING_GROUPS', () => {
   it('flattens into the five screenings the card shows, in card order', () => {
     expect(BIOSECURITY_SCREENINGS.map((s) => s.label)).toEqual([
       'Homology',
-      'Customer',
+      'KYC',
       'Metadata',
       'Watermarking',
       'Functional'
@@ -161,10 +161,10 @@ describe('biosecurityFromJob', () => {
     expect(screenings.METADATA).toBe('UNAVAILABLE');
   });
 
-  it('reads Customer from aclidScreening.customerStatus, Unavailable when absent', () => {
+  it('CUSTOMER is the placeholder: KYC comes from jobKyc, never from aclidScreening.customerStatus', () => {
     expect(biosecurityFromJob(null).CUSTOMER).toBe('UNAVAILABLE');
-    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'PASSED' } }).CUSTOMER).toBe('PASSED');
-    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'FAILED' } }).CUSTOMER).toBe('FAILED');
+    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'PASSED' } }).CUSTOMER).toBe('UNAVAILABLE');
+    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'FAILED' } }).CUSTOMER).toBe('UNAVAILABLE');
   });
 
   it('rolls up to Unavailable when nothing ran, not In Progress', () => {
@@ -186,10 +186,7 @@ describe('biosecurityFromJob', () => {
    * shown to the person whose sequence was flagged.
    */
   it('stays Failed when homology failed and the customer passed KYC', () => {
-    const screenings = biosecurityFromJob({
-      homologyScreening: { status: 'FAILED' },
-      aclidScreening: { customerStatus: 'PASSED' }
-    });
+    const screenings = { ...biosecurityFromJob({ homologyScreening: { status: 'FAILED' } }), CUSTOMER: 'PASSED' as const };
     expect(screenings.HOMOLOGY).toBe('FAILED');
     expect(screenings.CUSTOMER).toBe('PASSED');
     expect(compositeBiosecurityStatus(screenings)).toBe('FAILED');

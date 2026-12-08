@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ScreeningRunCard } from './screeningRunTypes';
+import { formatSOWInstant } from '../../utils/sowDateUtils';
+import type { JobKyc, KycCheck, ScreeningRunCard } from './screeningRunTypes';
 import {
-  aclidFindingRows, customerCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
+  aclidFindingRows, customerCardView, kycCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
   acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, paneStatusLabel, staffHomologyNoteFromRun, screeningBusy, screeningButtonLabel, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup
 } from './screeningRunView';
 
@@ -89,6 +90,13 @@ const base: ScreeningRunCard = {
   aclid: { screenId: 'scr_1', homologyStatus: 'PASSED', status: 'succeeded', regulatoryStatus: 'not_controlled', findings: null, detail: null },
   secureDna: null, customer: null
 };
+
+const kycCheck: KycCheck = {
+  id: 'k1', jobId: 'j1', customerEmail: 'a@bu.edu', status: 'PASSED', requesterId: 'req_1', verdict: 'no_issues_found', decisionStatus: null,
+  checks: [], counts: null, detail: null, screenId: null, triggeredBy: 'Sam Staff', startedAt: '2026-12-01T15:04:00.000Z', completedAt: '2026-12-01T15:05:00.000Z'
+};
+const kycOf = (over: Partial<KycCheck> = {}, state: JobKyc['state'] = 'CURRENT', rest: Partial<JobKyc> = {}): JobKyc => ({ state, message: null, check: { ...kycCheck, ...over }, fromJobId: null, fromJobName: null, ...rest });
+const ran = `Run ${formatSOWInstant(kycCheck.startedAt, 'datetime')} by Sam Staff`;
 
 describe('homologyCardView (behaviour 15)', () => {
   it('passed: count and total bp, then the regulatory status', () => {
@@ -197,17 +205,45 @@ describe('customerCardView (behaviour 15)', () => {
   });
 });
 
-describe('screeningsFromRun', () => {
-  it('uses the run when there is one, and the job otherwise', () => {
-    const job = { homologyScreening: { status: 'FAILED' }, aclidScreening: { customerStatus: 'IN_PROGRESS' } };
-    // The runs query has not answered: the job's own fields stand in.
-    expect(screeningsFromRun(job, null)).toMatchObject({ HOMOLOGY: 'FAILED', CUSTOMER: 'IN_PROGRESS' });
-    expect(screeningsFromRun(job, null, false)).toMatchObject({ HOMOLOGY: 'FAILED', CUSTOMER: 'IN_PROGRESS' });
-    expect(screeningsFromRun(job, { ...base, customer: { status: 'NOT_AVAILABLE' } as any })).toMatchObject({ HOMOLOGY: 'PASSED', CUSTOMER: 'UNAVAILABLE' });
+describe('kycCardView (biosecurity-evaluate-and-tweak behaviour 13)', () => {
+  it('no KYC reads Not run', () => {
+    expect(kycCardView(null)).toEqual({ status: 'UNAVAILABLE', statusText: 'Not run', lines: ['KYC has not been run for this customer.'], fromJob: null });
+    expect(kycCardView({ state: 'NONE', message: 'm', check: null, fromJobId: null, fromJobName: null }).statusText).toBe('Not run');
   });
-  it('a job whose runs query answered with none reads Homology and Customer as unavailable (I2)', () => {
-    const job = { homologyScreening: { status: 'FAILED' }, aclidScreening: { customerStatus: 'IN_PROGRESS' } };
-    expect(screeningsFromRun(job, null, true)).toMatchObject({ HOMOLOGY: 'UNAVAILABLE', CUSTOMER: 'UNAVAILABLE' });
+  it('a current pass shows its status, date and who ran it', () => {
+    expect(kycCardView(kycOf())).toMatchObject({ status: 'PASSED', statusText: 'Passed', lines: [ran, 'Verdict: no issues found'] });
+  });
+  it('says Details changed and Expired in words', () => {
+    expect(kycCardView(kycOf({}, 'DETAILS_CHANGED'))).toMatchObject({ status: 'UNAVAILABLE', statusText: 'Details changed', lines: [ran, "The customer's name, institute or email changed after this KYC. Run KYC again."] });
+    expect(kycCardView(kycOf({}, 'EXPIRED'))).toMatchObject({ status: 'UNAVAILABLE', statusText: 'Expired', lines: [ran, 'This KYC is more than 12 months old. Run KYC again.'] });
+  });
+  it.each([
+    ['NEEDS_REVIEW', 'FAILED', 'Needs review'], ['FAILED', 'FAILED', 'Failed'], ['IN_PROGRESS', 'IN_PROGRESS', 'In progress'],
+    ['NOT_AVAILABLE', 'UNAVAILABLE', 'Not available'], ['NOT_RUN', 'UNAVAILABLE', 'Not run'], ['UNAVAILABLE', 'UNAVAILABLE', 'Unavailable']
+  ] as const)('a %s check reads %s / %s', (status, tone, text) => {
+    expect(kycCardView(kycOf({ status }, 'NOT_PASSED'))).toMatchObject({ status: tone, statusText: text });
+  });
+  it('Not available says why; a check that did not pass carries its detail', () => {
+    expect(kycCardView(kycOf({ status: 'NOT_AVAILABLE', verdict: null }, 'NOT_AVAILABLE')).lines).toEqual([ran, "KYC is not enabled on the lab's Aclid account."]);
+    expect(kycCardView(kycOf({ status: 'NOT_RUN', verdict: null, detail: 'Aclid is not configured' }, 'NOT_PASSED')).lines).toEqual([ran, 'Aclid is not configured']);
+  });
+  it('omits "by" when nobody is named', () => {
+    expect(kycCardView(kycOf({ triggeredBy: null })).lines[0]).toBe(`Run ${formatSOWInstant(kycCheck.startedAt, 'datetime')}`);
+  });
+  it('names the job a reused check came from, with a fallback name', () => {
+    expect(kycCardView(kycOf({}, 'CURRENT', { fromJobId: 'j0', fromJobName: 'Earlier order' })).fromJob).toEqual({ id: 'j0', name: 'Earlier order' });
+    expect(kycCardView(kycOf({}, 'CURRENT', { fromJobId: 'j0', fromJobName: null })).fromJob).toEqual({ id: 'j0', name: 'another job' });
+  });
+});
+
+describe('screeningsFromRun', () => {
+  const job = { homologyScreening: { status: 'FAILED' }, aclidScreening: { customerStatus: 'PASSED' } };
+  it('Homology from the run, or the job until the runs query answers; KYC only from jobKyc (behaviour 13)', () => {
+    expect(screeningsFromRun(job, null)).toMatchObject({ HOMOLOGY: 'FAILED', CUSTOMER: 'UNAVAILABLE' });
+    expect(screeningsFromRun(job, base, false, kycOf())).toMatchObject({ HOMOLOGY: 'PASSED', CUSTOMER: 'PASSED' });
+  });
+  it('a job whose runs query answered with none reads Homology unavailable; KYC still from jobKyc (I2)', () => {
+    expect(screeningsFromRun(job, null, true, kycOf())).toMatchObject({ HOMOLOGY: 'UNAVAILABLE', CUSTOMER: 'PASSED' });
   });
 });
 
@@ -227,12 +263,10 @@ describe('paneStatusLabel (F6)', () => {
 });
 
 describe('aclidResultLegs (M2)', () => {
-  it('credits Aclid with homology only when the run has an Aclid screen, and with customer only when it has a requester', () => {
-    const withCustomer = { ...base, customer: { status: 'PASSED', requesterId: 'r1' } as any };
-    expect(aclidResultLegs(withCustomer)).toEqual({ HOMOLOGY: true, CUSTOMER: true });
-    expect(aclidResultLegs({ ...base, aclid: { ...base.aclid!, screenId: null }, customer: { status: 'NOT_AVAILABLE', requesterId: null } as any })).toEqual({ HOMOLOGY: false, CUSTOMER: false });
-    expect(aclidResultLegs({ ...base, aclid: null, customer: null })).toEqual({ HOMOLOGY: false, CUSTOMER: false });
-    expect(aclidResultLegs(null)).toEqual({ HOMOLOGY: false, CUSTOMER: false });
+  it('credits Aclid with homology only for an Aclid screen, and with KYC only for a check with a requester', () => {
+    expect(aclidResultLegs(base, kycOf())).toEqual({ HOMOLOGY: true, CUSTOMER: true });
+    expect(aclidResultLegs({ ...base, aclid: null }, kycOf({ requesterId: null }))).toEqual({ HOMOLOGY: false, CUSTOMER: false });
+    expect(aclidResultLegs(null, null)).toEqual({ HOMOLOGY: false, CUSTOMER: false });
   });
 });
 
@@ -272,12 +306,16 @@ describe('Run / Rerun / Refresh (behaviour 20, Review Focus 5)', () => {
     expect(screeningButtonLabel(1, true)).toBe('Screening…');
   });
   it.each([
-    ['IN_PROGRESS', 'PASSED', true], ['NEEDS_REVIEW', 'PASSED', true], ['PASSED', 'IN_PROGRESS', true],
-    ['PASSED', 'PASSED', false], ['NOT_AVAILABLE', 'PASSED', false], ['UNAVAILABLE', 'PASSED', false]
-  ])('Refresh results: customer %s, Aclid %s → %s', (customer, aclid, shown) => {
-    expect(showRefreshResults({ ...base, customer: { status: customer } as any, aclid: { ...base.aclid!, homologyStatus: aclid as any } })).toBe(shown);
+    ['IN_PROGRESS', 'req_1', 'PASSED', true], ['NEEDS_REVIEW', 'req_1', 'PASSED', true], ['NEEDS_REVIEW', null, 'PASSED', false],
+    ['PASSED', 'req_1', 'IN_PROGRESS', true], ['PASSED', 'req_1', 'PASSED', false], ['NOT_AVAILABLE', 'req_1', 'PASSED', false]
+  ] as const)('Refresh results: KYC %s (requester %s), Aclid %s → %s (behaviour 14)', (status, requesterId, aclid, shown) => {
+    expect(showRefreshResults({ ...base, aclid: { ...base.aclid!, homologyStatus: aclid } }, kycOf({ status, requesterId }))).toBe(shown);
   });
-  it('no refresh without a run', () => expect(showRefreshResults(null)).toBe(false));
+  it("reads KYC with no run, and never the run's customer leg", () => {
+    expect(showRefreshResults(null, kycOf({ status: 'IN_PROGRESS' }))).toBe(true);
+    expect(showRefreshResults({ ...base, customer: { status: 'IN_PROGRESS' } as any }, null)).toBe(false);
+    expect(showRefreshResults(null, null)).toBe(false);
+  });
 
   describe('screeningBusy (Review Focus 5)', () => {
     const now = Date.parse('2026-11-01T12:00:00Z');
