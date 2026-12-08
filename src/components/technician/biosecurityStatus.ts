@@ -67,7 +67,7 @@ export function biosecurityStatusColor(status?: BiosecurityScreeningStatus | nul
 
 const STATUS_LABELS: Record<BiosecurityScreeningStatus, string> = {
   UNAVAILABLE: 'Unavailable',
-  IN_PROGRESS: 'In Progress',
+  IN_PROGRESS: 'In progress',
   PASSED: 'Passed',
   FAILED: 'Failed'
 };

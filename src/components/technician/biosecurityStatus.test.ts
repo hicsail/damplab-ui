@@ -75,7 +75,7 @@ describe('biosecurityStatusColor / biosecurityStatusLabel', () => {
     expect(biosecurityStatusColor('IN_PROGRESS')).toBe('info');
     expect(biosecurityStatusColor('PASSED')).toBe('success');
     expect(biosecurityStatusColor('FAILED')).toBe('error');
-    expect(biosecurityStatusLabel('IN_PROGRESS')).toBe('In Progress');
+    expect(biosecurityStatusLabel('IN_PROGRESS')).toBe('In progress');
     expect(biosecurityStatusLabel('PASSED')).toBe('Passed');
     expect(biosecurityStatusLabel('FAILED')).toBe('Failed');
   });
