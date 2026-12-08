@@ -148,6 +148,8 @@ export interface ScreeningAcceptanceScreen {
   sequenceCount: number;
   /** The run's `unscreenedNotes.length`; 0 on records written before it was kept. */
   unscreenedNoteCount: number;
+  /** The run's Aclid leg status; null when it had none, and on records written before it was kept. */
+  aclidHomologyStatus: BiosecurityScreeningStatus | null;
   triggeredBy: string | null;
 }
 

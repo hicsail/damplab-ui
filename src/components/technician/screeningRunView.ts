@@ -183,22 +183,51 @@ const HOMOLOGY_TEXT: Record<BiosecurityScreeningStatus, string> = {
 export const NOTHING_TO_SCREEN_TEXT = 'Nothing to screen';
 
 /**
- * The rule behind "Nothing to screen", shared by a live run and the Screen half frozen on an
- * acceptance record: unavailable only because it found no DNA. A run with unscreened notes (a
- * collection threw, a table could not be read) also has zero sequences, but it blocks, so it is not
- * "nothing to screen".
+ * Every input the Homology headline reads. The Screen half frozen on an acceptance record
+ * (`ScreeningAcceptanceScreen`) carries each one under the same name, so the record passes itself in
+ * and a field added here that the record does not freeze fails to compile.
  */
-function foundNothingToScreen(status: BiosecurityScreeningStatus, sequenceCount: number, unscreenedNoteCount: number): boolean {
-  return status === 'UNAVAILABLE' && sequenceCount === 0 && unscreenedNoteCount === 0;
+export interface HomologyHeadlineInput {
+  status: BiosecurityScreeningStatus;
+  sequenceCount: number;
+  unscreenedNoteCount: number;
+  /** The run's Aclid leg; null when it had none. */
+  aclidHomologyStatus: BiosecurityScreeningStatus | null;
+}
+
+function headlineInputOf(run: ScreeningRunCard): HomologyHeadlineInput {
+  return {
+    status: run.status,
+    sequenceCount: run.sequenceCount,
+    unscreenedNoteCount: (run.unscreenedNotes ?? []).length,
+    aclidHomologyStatus: run.aclid?.homologyStatus ?? null
+  };
+}
+
+/**
+ * Unavailable only because it found no DNA, and its Aclid leg is not still running. A run with
+ * unscreened notes (a collection threw, a table could not be read) also has zero sequences, but it
+ * blocks, so it is not "nothing to screen".
+ */
+function foundNothingToScreen(input: HomologyHeadlineInput): boolean {
+  return input.status === 'UNAVAILABLE' && input.sequenceCount === 0 && input.unscreenedNoteCount === 0 && input.aclidHomologyStatus !== 'IN_PROGRESS';
+}
+
+/**
+ * The Homology headline, the one rule behind the card and the acceptance record: Not screened with
+ * no run, Nothing to screen, In progress while Aclid is still screening a run that otherwise reads
+ * unavailable, and the run's own status otherwise.
+ */
+export function homologyHeadline(input: HomologyHeadlineInput | null): { status: BiosecurityScreeningStatus; statusText: string } {
+  if (!input) return { status: 'UNAVAILABLE', statusText: NOT_SCREENED_TEXT };
+  if (foundNothingToScreen(input)) return { status: 'UNAVAILABLE', statusText: NOTHING_TO_SCREEN_TEXT };
+  const status: BiosecurityScreeningStatus = input.status === 'UNAVAILABLE' && input.aclidHomologyStatus === 'IN_PROGRESS' ? 'IN_PROGRESS' : input.status;
+  return { status, statusText: HOMOLOGY_TEXT[status] };
 }
 
 /** A completed run that found no DNA to screen, and whose Aclid leg is not still running. */
 export function isNothingToScreen(run: ScreeningRunCard | null | undefined): boolean {
-  return (
-    !!run &&
-    foundNothingToScreen(run.status, run.sequenceCount, (run.unscreenedNotes ?? []).length) &&
-    run.aclid?.homologyStatus !== 'IN_PROGRESS'
-  );
+  return !!run && foundNothingToScreen(headlineInputOf(run));
 }
 
 /**
@@ -214,13 +243,10 @@ export function paneNothingToScreen(
 
 /** The Homology card for a run: the count, Aclid's regulatory status and findings, SecureDNA's verdict. */
 export function homologyCardView(run: ScreeningRunCard | null): ScreeningCardView {
-  if (!run) return { status: 'UNAVAILABLE', statusText: NOT_SCREENED_TEXT, lines: [] };
+  const { status, statusText } = homologyHeadline(run && headlineInputOf(run));
+  if (!run) return { status, statusText, lines: [] };
+  if (statusText === NOTHING_TO_SCREEN_TEXT) return { status, statusText, lines: run.detail ? [run.detail] : [] };
   const notes = run.unscreenedNotes ?? [];
-  if (isNothingToScreen(run)) {
-    return { status: 'UNAVAILABLE', statusText: NOTHING_TO_SCREEN_TEXT, lines: run.detail ? [run.detail] : [] };
-  }
-  const status: BiosecurityScreeningStatus =
-    run.status === 'UNAVAILABLE' && run.aclid?.homologyStatus === 'IN_PROGRESS' ? 'IN_PROGRESS' : run.status;
 
   const lines: string[] = [];
   if ((status === 'PASSED' || status === 'FAILED') && run.sequenceCount > 0) {
@@ -237,7 +263,7 @@ export function homologyCardView(run: ScreeningRunCard | null): ScreeningCardVie
   if (run.secureDna) lines.push(`SecureDNA: ${biosecurityStatusLabel(run.secureDna.status)}`);
   if (status !== 'PASSED' && run.detail) lines.push(run.detail);
   lines.push(...notes);
-  return { status, statusText: HOMOLOGY_TEXT[status], lines };
+  return { status, statusText, lines };
 }
 
 const CUSTOMER_VIEW: Record<CustomerScreeningStatus, { tone: BiosecurityScreeningStatus; text: string }> = {
@@ -472,18 +498,15 @@ export interface AcceptanceRecordView {
 export function acceptanceRecordView(record: ScreeningAcceptance): AcceptanceRecordView {
   const when = (value: string | null | undefined): string => formatSOWInstant(value, 'datetime');
   const { screen, kyc } = record;
-  // No Aclid clause here, unlike the card: only a run with sequences ever has its Aclid leg in progress.
-  const homologyText = !screen
-    ? ''
-    : foundNothingToScreen(screen.status, screen.sequenceCount, screen.unscreenedNoteCount)
-      ? NOTHING_TO_SCREEN_TEXT
-      : biosecurityStatusLabel(screen.status);
-  const screened = screen ? `${when(screen.completedAt ?? screen.startedAt)}${screen.triggeredBy ? ` by ${screen.triggeredBy}` : ''}` : '';
+  // The frozen Screen half carries every input the card's headline reads, so it reads the same word.
+  const homology = screen
+    ? `Homology: ${homologyHeadline(screen).statusText} · screened ${when(screen.completedAt ?? screen.startedAt)}${screen.triggeredBy ? ` by ${screen.triggeredBy}` : ''}`
+    : 'Homology: no screen on record';
   return {
     id: record.id,
     accepted: `Accepted ${when(record.acceptedAt)} by ${record.acceptedByName}${record.overridden ? ' · screening override' : ''}`,
     overrideMessage: record.overridden ? record.gateMessage : null,
-    homology: screen ? `Homology: ${homologyText} · screened ${screened}` : 'Homology: no screen on record',
+    homology,
     kyc: kyc ? `KYC: ${(CUSTOMER_VIEW[kyc.status] ?? CUSTOMER_VIEW.UNAVAILABLE).text} ${when(kyc.completedAt ?? kyc.startedAt)}` : 'KYC: none on record',
     kycFromJob: kyc?.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null,
     kycCovered: kyc ? [kyc.name, kyc.company, kyc.email].filter(Boolean).join(', ') || null : null

@@ -5,6 +5,7 @@ import {
   acceptanceRecordView, aclidFindingRows, customerCardView, kycCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
   acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, staffHomologyNoteFromRun, screeningBusy, screenButtonLabel, kycButtonLabel, screenPaneView, screeningFreshnessWarning, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup
 } from './screeningRunView';
+import type { HomologyHeadlineInput } from './screeningRunView';
 
 const run = { id: 'r1', jobId: 'j1', trigger: 'RERUN', triggeredBy: 'staff@bu.edu', status: 'PASSED', startedAt: '2026-10-29T16:05:00.000Z', completedAt: null, sequenceCount: 192, skippedCount: 2, detail: null } as const;
 
@@ -397,7 +398,7 @@ describe('acceptanceRecordView (F24, A3)', () => {
   const record: ScreeningAcceptance = {
     id: 'a1', jobId: 'j1', operationId: 'op1', acceptedAt: at, acceptedByName: 'Ada Lovelace', acceptedJobVersionNumber: 2, overridden: false,
     gateState: 'CLEAR', gateMessage: null,
-    screen: { runId: 'r1', status: 'PASSED', trigger: 'RERUN', startedAt: '2026-12-08T14:00:00.000Z', completedAt: '2026-12-08T14:02:00.000Z', sequenceCount: 3, unscreenedNoteCount: 0, triggeredBy: 'Sam Staff' },
+    screen: { runId: 'r1', status: 'PASSED', trigger: 'RERUN', startedAt: '2026-12-08T14:00:00.000Z', completedAt: '2026-12-08T14:02:00.000Z', sequenceCount: 3, unscreenedNoteCount: 0, aclidHomologyStatus: 'PASSED', triggeredBy: 'Sam Staff' },
     kyc: {
       checkId: 'k1', state: 'CURRENT', status: 'PASSED', verdict: 'no_issues_found', decisionStatus: null, startedAt: '2026-12-03T10:00:00.000Z', completedAt: '2026-12-03T10:01:00.000Z',
       triggeredBy: 'Sam Staff', fromJobId: null, fromJobName: null, name: 'Ada Lovelace', company: 'BU', email: 'ada@bu.edu'
@@ -442,6 +443,34 @@ describe('acceptanceRecordView (F24, A3)', () => {
 
     it('an unavailable screen that had sequences reads Unavailable', () => {
       expect(homologyOf({ status: 'UNAVAILABLE', sequenceCount: 2, unscreenedNoteCount: 0 })).toBe(`Homology: Unavailable · ${screened}`);
+    });
+  });
+
+  describe('reads the same headline word as the card for the same run (F30: one rule for both)', () => {
+    const screened = `screened ${formatSOWInstant('2026-12-08T14:02:00.000Z', 'datetime')} by Sam Staff`;
+    const aclid = (homologyStatus: ScreeningRunCard['status']) => ({ ...base.aclid!, homologyStatus });
+    /** What the backend's `screenSnapshot` freezes from this run; a new headline input fails to compile until it is derived here. */
+    const frozenInputs = (run: ScreeningRunCard): HomologyHeadlineInput => ({
+      status: run.status,
+      sequenceCount: run.sequenceCount,
+      unscreenedNoteCount: (run.unscreenedNotes ?? []).length,
+      aclidHomologyStatus: run.aclid?.homologyStatus ?? null
+    });
+    const frozen = (run: ScreeningRunCard): ScreeningAcceptanceScreen => ({ ...record.screen!, ...frozenInputs(run) });
+    const zero = { sequenceCount: 0, sequences: [] };
+
+    it.each<[string, ScreeningRunCard, string]>([
+      ['passed', base, 'Passed'],
+      ['failed', { ...base, status: 'FAILED', aclid: aclid('FAILED') }, 'Failed'],
+      ['in progress (the run still going)', { ...base, status: 'IN_PROGRESS', completedAt: null, aclid: aclid('IN_PROGRESS') }, 'In progress'],
+      ['unavailable while its Aclid leg is still screening', { ...base, status: 'UNAVAILABLE', aclid: aclid('IN_PROGRESS') }, 'In progress'],
+      ['nothing to screen', { ...base, ...zero, status: 'UNAVAILABLE', aclid: { ...aclid('UNAVAILABLE'), screenId: null } }, 'Nothing to screen'],
+      ['zero sequences with unscreened notes', { ...base, ...zero, status: 'UNAVAILABLE', aclid: null, unscreenedNotes: ["Could not read the job's sequences: boom"] }, 'Unavailable'],
+      ['unavailable with sequences', { ...base, status: 'UNAVAILABLE', aclid: aclid('UNAVAILABLE') }, 'Unavailable'],
+      ['a record frozen before the note count and Aclid status were kept (count 0, Aclid null)', { ...base, ...zero, status: 'UNAVAILABLE', aclid: null }, 'Nothing to screen']
+    ])('%s', (_case, run, word) => {
+      expect(homologyCardView(run).statusText).toBe(word);
+      expect(acceptanceRecordView({ ...record, screen: frozen(run) }).homology).toBe(`Homology: ${homologyCardView(run).statusText} · ${screened}`);
     });
   });
 
