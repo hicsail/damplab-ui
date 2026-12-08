@@ -11,7 +11,7 @@ describe('ops compose files pass their own Aclid key (biosecurity-tweaks behavio
     expect(prod).toMatch(/- ACLID_PROD_API_KEY=\$\{ACLID_PROD_API_KEY:-\}/);
     expect(prod).not.toContain('ACLID_TEST_API_KEY');
   });
-  it('both keep the legacy name as the fallback', () => {
-    for (const file of [staging, prod]) expect(file).toMatch(/- ACLID_API_KEY=\$\{ACLID_API_KEY:-\}/);
+  it('neither file mentions the retired ACLID_API_KEY (behaviour 20)', () => {
+    for (const file of [staging, prod]) expect(file).not.toContain('ACLID_API_KEY');
   });
 });
