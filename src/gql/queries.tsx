@@ -2513,6 +2513,7 @@ export const GET_SCREENING_RUN = gql`
         detail
       }
       unscreenedNotes
+      sequenceTextNote
       customer {
         status
         requesterId
@@ -2522,6 +2523,16 @@ export const GET_SCREENING_RUN = gql`
         counts
         detail
       }
+    }
+  }
+`;
+
+export const GET_SCREENING_RUN_SEQUENCES = gql`
+  query ScreeningRunSequences($runId: ID!) {
+    screeningRunSequences(runId: $runId) {
+      runId
+      name
+      sequence
     }
   }
 `;

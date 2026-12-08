@@ -43,6 +43,30 @@ describe('screening run details (biosecurity-update)', () => {
   });
 });
 
+describe('screening run details, sequence text (F24, A3)', () => {
+  const texts = [{ runId: 'r1', name: 's1', sequence: 'ATGCATGCAA' }];
+
+  it('shows each sequence text under its row, matched by name', () => {
+    const html = renderToStaticMarkup(<ScreeningRunDetailsContent run={run} batch={null} sequenceTexts={texts} />);
+    expect(html).toContain('ATGCATGCAA');
+    expect(html).toContain('Sequence text');
+    expect(html.split('Sequence text').length - 1).toBe(1);
+  });
+
+  it('shows nothing extra for a run without texts', () => {
+    for (const sequenceTexts of [undefined, []]) {
+      const html = renderToStaticMarkup(<ScreeningRunDetailsContent run={run} batch={null} sequenceTexts={sequenceTexts} />);
+      expect(html).not.toContain('Sequence text');
+    }
+  });
+
+  it('shows the run note once, above the list, when the text was not kept', () => {
+    const html = renderToStaticMarkup(<ScreeningRunDetailsContent run={{ ...run, sequenceTextNote: 'Sequence text was not kept for this screen.' }} batch={null} />);
+    expect(html.split('Sequence text was not kept for this screen.').length - 1).toBe(1);
+    expect(html.indexOf('Sequence text was not kept')).toBeLessThan(html.indexOf('Plates › Plate map › row 1 › Insert'));
+  });
+});
+
 describe('screening run details, customer leg (behaviour 11)', () => {
   it("shows the customer leg's status, verdict and each check", () => {
     const customer = { status: 'NEEDS_REVIEW' as const, requesterId: 'r', verdict: 'needs_review', decisionStatus: 'awaiting', checks: [{ group: 'person', state: 'issue', finding: 'Watchlist hit' }], counts: null, detail: null };

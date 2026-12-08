@@ -44,6 +44,7 @@ import {
   GET_JOB_PAYMENTS,
   GET_JOB_SCREENING_RUNS,
   GET_SCREENING_RUN,
+  GET_SCREENING_RUN_SEQUENCES,
   GET_SCREENING_RUN_CARD,
   GET_JOB_ACCEPTANCE_SCREENING,
   GET_JOB_KYC,
@@ -159,7 +160,7 @@ import ScreeningResults from "../components/technician/ScreeningResults";
 import ScreeningAcceptanceRecords from "../components/technician/ScreeningAcceptanceRecords";
 import ReportingOptionsDialog from "../components/technician/ReportingOptionsDialog";
 import CopyVerificationLinkButton from "../components/technician/CopyVerificationLinkButton";
-import type { JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningAcceptance, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
+import type { JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningAcceptance, ScreeningRunCard, ScreeningRunDetail, ScreeningRunSequenceText, ScreeningRunSummary } from "../components/technician/screeningRunTypes";
 import {
   screeningBusy,
   screenButtonLabel,
@@ -405,6 +406,9 @@ export default function TechnicianView() {
     useLazyQuery<{ screeningRun: ScreeningRunDetail | null }>(GET_SCREENING_RUN, { fetchPolicy: "network-only" });
   const [loadRunBatch, { data: runBatchData, loading: runBatchLoading }] =
     useLazyQuery<{ screeningBatch: ScreeningBatch | null }>(GET_SCREENING_BATCH, { fetchPolicy: "network-only" });
+  // Sequence text is fetched only when a run's details are opened, never with the list or the card.
+  const [loadRunSequences, { data: runSequencesData }] =
+    useLazyQuery<{ screeningRunSequences: ScreeningRunSequenceText[] }>(GET_SCREENING_RUN_SEQUENCES, { fetchPolicy: "network-only" });
   const [screeningRunModalOpen, setScreeningRunModalOpen] = useState(false);
   const [requestedRunId, setRequestedRunId] = useState<string | null>(null);
   const [withdrawFromCustomer] = useMutation(WITHDRAW_JOB_FROM_CUSTOMER);
@@ -630,6 +634,7 @@ export default function TechnicianView() {
   const handleOpenScreeningRun = async (runId: string) => {
     setRequestedRunId(runId);
     setScreeningRunModalOpen(true);
+    void loadRunSequences({ variables: { runId } });
     const result = await loadScreeningRun({ variables: { id: runId } });
     const batchId = result.data?.screeningRun?.secureDna?.batchId;
     if (batchId) void loadRunBatch({ variables: { id: batchId } });
@@ -1637,6 +1642,7 @@ export default function TechnicianView() {
           error={screeningRunError ? formatGqlError(screeningRunError, "Could not load the screening run.") : null}
           batch={runBatchData?.screeningBatch ?? null}
           batchLoading={runBatchLoading}
+          sequenceTexts={(runSequencesData?.screeningRunSequences ?? []).filter((t) => t.runId === requestedRunId)}
           onClose={() => setScreeningRunModalOpen(false)}
         />
         <SowEditorModal
