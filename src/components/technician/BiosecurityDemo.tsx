@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -10,11 +13,13 @@ import {
   DialogTitle,
   Typography
 } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import GavelIcon from '@mui/icons-material/Gavel';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import ScreeningResultCard, { type ScreeningCardStatus } from './ScreeningResultCard';
 import {
   BIOSECURITY_SCREENING_GROUPS,
+  BIOSECURITY_SCREENINGS,
   type BiosecurityScreeningKey,
   type BiosecurityScreenings
 } from './biosecurityStatus';
@@ -33,7 +38,8 @@ export const DEMO_CUSTOMER_NAME = 'John Doe';
 const THINK_MS = 1200;
 const STAGE_MS = 1400;
 
-const STAGE_ORDER: BiosecurityScreeningKey[] = ['HOMOLOGY', 'CUSTOMER', 'METADATA', 'WATERMARKING', 'FUNCTIONAL'];
+/** The stages the demo plays out; the rest of the card shows its final result from the start. */
+export const DEMO_ANIMATED: readonly BiosecurityScreeningKey[] = ['HOMOLOGY', 'CUSTOMER'];
 
 interface StageScript {
   title: string;
@@ -62,7 +68,7 @@ const STAGES: Record<BiosecurityScreeningKey, StageScript> = {
     ]
   },
   CUSTOMER: {
-    title: 'Customer',
+    title: 'KYC',
     provider: 'aclid',
     running: 'Verifying identity and institutional affiliation…',
     passed: [
@@ -108,6 +114,17 @@ export interface BiosecurityDemoState {
   done: boolean;
 }
 
+export function demoFinalStatus(key: BiosecurityScreeningKey, mode: DemoMode): 'PASSED' | 'FAILED' {
+  return mode === 'fail' && STAGES[key].failed ? 'FAILED' : 'PASSED';
+}
+
+export function demoInitialState(mode: DemoMode): BiosecurityDemoState {
+  const stages = Object.fromEntries(
+    BIOSECURITY_SCREENINGS.map((s) => [s.key, DEMO_ANIMATED.includes(s.key) ? 'QUEUED' : demoFinalStatus(s.key, mode)])
+  ) as BiosecurityDemoState['stages'];
+  return { mode, stages, done: false };
+}
+
 /** Drives the scripted run. Timers are cleared on unmount and when a new run starts. */
 export function useBiosecurityDemo() {
   const [demo, setDemo] = useState<BiosecurityDemoState | null>(null);
@@ -121,19 +138,18 @@ export function useBiosecurityDemo() {
 
   const start = useCallback((mode: DemoMode) => {
     clearTimers();
-    const queued = Object.fromEntries(STAGE_ORDER.map((k) => [k, 'QUEUED'])) as BiosecurityDemoState['stages'];
-    setDemo({ mode, stages: queued, done: false });
+    setDemo(demoInitialState(mode));
 
     const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
     const setStage = (key: BiosecurityScreeningKey, status: DemoStageStatus) =>
       setDemo((d) => (d ? { ...d, stages: { ...d.stages, [key]: status } } : d));
 
-    STAGE_ORDER.forEach((key, i) => {
+    DEMO_ANIMATED.forEach((key, i) => {
       const begin = THINK_MS + i * STAGE_MS;
       at(begin, () => setStage(key, 'IN_PROGRESS'));
-      at(begin + STAGE_MS - 200, () => setStage(key, mode === 'fail' && STAGES[key].failed ? 'FAILED' : 'PASSED'));
+      at(begin + STAGE_MS - 200, () => setStage(key, demoFinalStatus(key, mode)));
     });
-    at(THINK_MS + STAGE_ORDER.length * STAGE_MS, () => setDemo((d) => (d ? { ...d, done: true } : d)));
+    at(THINK_MS + DEMO_ANIMATED.length * STAGE_MS, () => setDemo((d) => (d ? { ...d, done: true } : d)));
   }, []);
 
   return { demo, start, running: Boolean(demo && !demo.done) };
@@ -142,16 +158,16 @@ export function useBiosecurityDemo() {
 /** The demo's statuses in the card's own shape, for the pane's glance icons and rollup. */
 export function demoScreenings(demo: BiosecurityDemoState): BiosecurityScreenings {
   return Object.fromEntries(
-    STAGE_ORDER.map((k) => [k, demo.stages[k] === 'QUEUED' ? 'UNAVAILABLE' : demo.stages[k]])
+    BIOSECURITY_SCREENINGS.map(({ key: k }) => [k, demo.stages[k] === 'QUEUED' ? 'UNAVAILABLE' : demo.stages[k]])
   ) as BiosecurityScreenings;
 }
 
 export function demoPaneText(demo: BiosecurityDemoState): { status: string; description: string; color: 'info' | 'success' | 'error' } {
-  const complete = STAGE_ORDER.filter((k) => demo.stages[k] === 'PASSED' || demo.stages[k] === 'FAILED').length;
+  const complete = DEMO_ANIMATED.filter((k) => demo.stages[k] === 'PASSED' || demo.stages[k] === 'FAILED').length;
   if (!demo.done) {
     return {
       status: 'Screening in progress',
-      description: complete === 0 ? 'Submitting sequences and order details to screening…' : `${complete} of ${STAGE_ORDER.length} screenings complete`,
+      description: complete === 0 ? 'Submitting sequences and order details to screening…' : `${complete} of ${DEMO_ANIMATED.length} screenings complete`,
       color: 'info'
     };
   }
@@ -229,11 +245,8 @@ export function BiosecurityDemoStages({ demo }: { demo: BiosecurityDemoState }):
             : ', with no concerns found.'}
         </Alert>
       )}
-      {BIOSECURITY_SCREENING_GROUPS.map((group) => (
-        <Box key={group.key}>
-          <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1, textTransform: 'uppercase', letterSpacing: 0.5, color: 'text.secondary' }}>
-            {group.label}
-          </Typography>
+      {BIOSECURITY_SCREENING_GROUPS.map((group) => {
+        const cards = (
           <Box
             sx={{
               display: 'grid',
@@ -254,8 +267,26 @@ export function BiosecurityDemoStages({ demo }: { demo: BiosecurityDemoState }):
               />
             ))}
           </Box>
-        </Box>
-      ))}
+        );
+        const labelSx = { textTransform: 'uppercase', letterSpacing: 0.5, color: 'text.secondary' } as const;
+        return group.key === 'ADDITIONAL' ? (
+          <Accordion key={group.key} disableGutters>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Typography variant="subtitle2" fontWeight={700} sx={labelSx}>
+                {group.label}
+              </Typography>
+            </AccordionSummary>
+            <AccordionDetails>{cards}</AccordionDetails>
+          </Accordion>
+        ) : (
+          <Box key={group.key}>
+            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1, ...labelSx }}>
+              {group.label}
+            </Typography>
+            {cards}
+          </Box>
+        );
+      })}
 
       <Dialog open={guidelinesOpen} onClose={() => setGuidelinesOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Whitehouse Reporting Guidelines</DialogTitle>
