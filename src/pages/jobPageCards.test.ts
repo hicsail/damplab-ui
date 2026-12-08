@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import clientView from './ClientView.tsx?raw';
 import technicianView from './TechnicianView.tsx?raw';
 import screener from './Screener.tsx?raw';
+import jobFeedbackModal from '../components/JobFeedbackModal.tsx?raw';
 
 const count = (source: string, needle: string): number => source.split(needle).length - 1;
 
@@ -56,5 +57,16 @@ describe('staff job page (behaviours 2, 3)', () => {
     expect(technicianView).toContain('refetchFreshness()');
     expect(technicianView).not.toContain('screeningButtonLabel');
     expect(technicianView).not.toContain('paneStatusLabel');
+  });
+});
+
+describe('review and override are the Administrator\'s (F12)', () => {
+  it('the Review Job button sits inside a customers:manage guard', () => {
+    expect(technicianView).toMatch(/can\(PERMISSIONS\.CustomersManage\) && \(\s*<Button(?:(?!<\/Button>)[\s\S])*Review Job/);
+  });
+
+  it('the override is offered on customers:manage, not on jobs:view-all', () => {
+    expect(jobFeedbackModal).toMatch(/screeningOverrideOffered\(\{[^}]*canOverride: can\(PERMISSIONS\.CustomersManage\)/);
+    expect(jobFeedbackModal).not.toMatch(/canOverride: can\(PERMISSIONS\.JobsViewAll\)/);
   });
 });

@@ -428,6 +428,14 @@ describe('acceptanceRecordView (F24, A3)', () => {
     expect(view.kycCovered).toBe('Ada Lovelace, BU');
   });
 
+  it('says Nothing to screen for a zero-sequence screen, and Unavailable for a real one that was (F28)', () => {
+    const screened = `screened ${formatSOWInstant('2026-12-08T14:02:00.000Z', 'datetime')} by Sam Staff`;
+    const empty = acceptanceRecordView({ ...record, screen: { ...record.screen!, status: 'UNAVAILABLE', sequenceCount: 0 } });
+    expect(empty.homology).toBe(`Homology: Nothing to screen · ${screened}`);
+    const down = acceptanceRecordView({ ...record, screen: { ...record.screen!, status: 'UNAVAILABLE', sequenceCount: 2 } });
+    expect(down.homology).toBe(`Homology: Unavailable · ${screened}`);
+  });
+
   it('says so when a half is missing', () => {
     const view = acceptanceRecordView({ ...record, screen: null, kyc: null });
     expect(view.homology).toBe('Homology: no screen on record');

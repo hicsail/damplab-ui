@@ -467,12 +467,13 @@ export interface AcceptanceRecordView {
 export function acceptanceRecordView(record: ScreeningAcceptance): AcceptanceRecordView {
   const when = (value: string | null | undefined): string => formatSOWInstant(value, 'datetime');
   const { screen, kyc } = record;
+  const homologyText = screen && screen.status === 'UNAVAILABLE' && screen.sequenceCount === 0 ? NOTHING_TO_SCREEN_TEXT : screen ? biosecurityStatusLabel(screen.status) : '';
   const screened = screen ? `${when(screen.completedAt ?? screen.startedAt)}${screen.triggeredBy ? ` by ${screen.triggeredBy}` : ''}` : '';
   return {
     id: record.id,
     accepted: `Accepted ${when(record.acceptedAt)} by ${record.acceptedByName}${record.overridden ? ' · screening override' : ''}`,
     overrideMessage: record.overridden ? record.gateMessage : null,
-    homology: screen ? `Homology: ${biosecurityStatusLabel(screen.status)} · screened ${screened}` : 'Homology: no screen on record',
+    homology: screen ? `Homology: ${homologyText} · screened ${screened}` : 'Homology: no screen on record',
     kyc: kyc ? `KYC: ${(CUSTOMER_VIEW[kyc.status] ?? CUSTOMER_VIEW.UNAVAILABLE).text} ${when(kyc.completedAt ?? kyc.startedAt)}` : 'KYC: none on record',
     kycFromJob: kyc?.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null,
     kycCovered: kyc ? [kyc.name, kyc.company, kyc.email].filter(Boolean).join(', ') || null : null
