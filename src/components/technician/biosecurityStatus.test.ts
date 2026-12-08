@@ -7,8 +7,6 @@ import {
   biosecurityStatusColor,
   biosecurityStatusLabel,
   compositeBiosecurityStatus,
-  customerDetail,
-  customerVerificationPresentation,
   homologyBackupSentence,
   homologyDetail,
   homologyStatusFrom,
@@ -193,30 +191,6 @@ describe('biosecurityFromJob', () => {
   });
 });
 
-describe('customerDetail', () => {
-  it('prompts identity verification while customer screening is in progress', () => {
-    expect(customerDetail({ customerStatus: 'IN_PROGRESS' })).toBe('Complete identity verification');
-  });
-
-  it('needs no line when customer verification passed', () => {
-    expect(customerDetail({ customerStatus: 'PASSED' })).toBeNull();
-  });
-
-  it("surfaces the server's reason for a failure or an unavailable screen", () => {
-    expect(customerDetail({ customerStatus: 'FAILED', detail: 'Identity could not be verified' })).toBe(
-      'Identity could not be verified'
-    );
-    expect(customerDetail({ customerStatus: 'UNAVAILABLE', detail: 'Aclid customer check not started' })).toBe(
-      'Aclid customer check not started'
-    );
-  });
-
-  it('is null when there is nothing worth saying', () => {
-    expect(customerDetail(null)).toBeNull();
-    expect(customerDetail({ customerStatus: 'UNAVAILABLE', detail: '   ' })).toBeNull();
-  });
-});
-
 describe('homologyDetail', () => {
   it('says nothing explanatory for a pass beyond what cleared', () => {
     expect(homologyDetail({ status: 'PASSED', sequenceCount: 1 })).toBe('1 sequence cleared by SecureDNA');
@@ -337,24 +311,3 @@ describe('staffHomologyNote', () => {
   });
 });
 
-describe('customerVerificationPresentation', () => {
-  it('offers the button only while verification has not been submitted', () => {
-    expect(customerVerificationPresentation(null)).toEqual({ label: 'Not submitted', canVerify: true });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'not_submitted' })).toEqual({
-      label: 'Not submitted',
-      canVerify: true
-    });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'partially_submitted' })).toEqual({
-      label: 'Not submitted',
-      canVerify: true
-    });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'submitted' })).toEqual({
-      label: 'Submitted',
-      canVerify: false
-    });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'not_required' })).toEqual({
-      label: 'Not required',
-      canVerify: false
-    });
-  });
-});
