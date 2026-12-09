@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_JOBS, benchParameterEntries, formatValue, jobOptionsFromOperations, nextOperationsPerWorkflow, operationsForJob, optionLabelLookup } from './TechnicianBench';
+import { ALL_JOBS, benchParameterEntries, formatValue, jobOptionsFromOperations, nextOperationsPerWorkflow, operationsForJob, optionLabelLookup, equipmentBlockedReason } from './TechnicianBench';
 
 /**
  * "Next step only" on My Bench.
@@ -125,5 +125,20 @@ describe('hidden parameters on the bench (show-only-if rule 21)', () => {
 
   it('is empty for an operation with no stored answers', () => {
     expect(benchParameterEntries(parameters, undefined)).toEqual([]);
+  });
+});
+
+describe('equipmentBlockedReason', () => {
+  it('lets an in-progress operation reserve equipment', () => {
+    expect(equipmentBlockedReason('IN_PROGRESS')).toBeNull();
+    expect(equipmentBlockedReason(1)).toBeNull();
+  });
+
+  it('asks for the operation to be started first when it is queued', () => {
+    expect(equipmentBlockedReason('QUEUED')).toMatch(/Start the operation/);
+  });
+
+  it('says a completed operation’s equipment was released', () => {
+    expect(equipmentBlockedReason('COMPLETE')).toMatch(/released/);
   });
 });

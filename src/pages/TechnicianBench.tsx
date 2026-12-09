@@ -24,9 +24,10 @@ import ScienceIcon from '@mui/icons-material/Science';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ReplayIcon from '@mui/icons-material/Replay';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import { Link as RouterLink } from 'react-router';
 import { GET_ASSIGNED_OPERATIONS } from '../gql/queries';
-import { MUTATE_NODE_STATUS, SET_WORKFLOW_NODE_COMPLETED_STEPS } from '../gql/mutations';
+import { MUTATE_NODE_STATUS, SET_WORKFLOW_NODE_COMPLETED_STEPS, SET_WORKFLOW_NODE_EQUIPMENT_RESERVED } from '../gql/mutations';
 import { UserContextProps } from '../contexts/UserContext';
 import { useEffectiveUser } from '../hooks/useEffectiveUser';
 import ProtocolViewer from '../components/ProtocolViewer';
@@ -92,6 +93,18 @@ export function nextOperationsPerWorkflow(operations: any[]): any[] {
     taken.add(key);
     return true;
   });
+}
+
+/**
+ * Why the step equipment chips cannot reserve anything for an operation in this
+ * state, or null when they can. A hold only counts while the operation is in
+ * progress, and is released when it leaves (server: WorkflowNodeService).
+ */
+export function equipmentBlockedReason(state: unknown): string | null {
+  const st = stateName(state);
+  if (st === 'IN_PROGRESS') return null;
+  if (st === 'QUEUED') return 'Start the operation to reserve its equipment.';
+  return 'This operation is complete, so its equipment has been released.';
 }
 
 /** Sentinel for the job filter's "every job" option. */
@@ -186,6 +199,7 @@ export default function TechnicianBench() {
 
   const [changeNodeState] = useMutation(MUTATE_NODE_STATUS);
   const [setCompletedSteps] = useMutation(SET_WORKFLOW_NODE_COMPLETED_STEPS);
+  const [setEquipmentReserved] = useMutation(SET_WORKFLOW_NODE_EQUIPMENT_RESERVED);
 
   // Optimistic per-node step overrides (nodeId -> stepIds). Falls back to server value.
   const [stepOverrides, setStepOverrides] = useState<Record<string, string[]>>({});
@@ -238,6 +252,12 @@ export default function TechnicianBench() {
     } catch (e) {
       console.error('Failed to save step progress', e);
     }
+  };
+
+  // The result carries the node's new usedInventory, which updates the cached
+  // operation; errors are thrown back to the chip, which shows the server's reason.
+  const handleToggleEquipment = async (nodeId: string, itemId: string, itemName: string, reserve: boolean): Promise<void> => {
+    await setEquipmentReserved({ variables: { workflowNode: nodeId, inventoryId: itemId, reserved: reserve, equipmentName: itemName } });
   };
 
   return (
@@ -323,6 +343,7 @@ export default function TechnicianBench() {
           const names = paramNameLookup(service.parameters);
           const optionLabels = optionLabelLookup(service.parameters, op.formData);
           const entries = benchParameterEntries(service.parameters, op.formData);
+          const reservedIds: string[] = Array.isArray(op.usedInventory) ? op.usedInventory.map(String) : [];
 
           return (
             <Accordion key={op._id} defaultExpanded={st === 'IN_PROGRESS'} disableGutters>
@@ -336,6 +357,14 @@ export default function TechnicianBench() {
                       variant="outlined"
                       color="info"
                       label={protocolIds.length === 1 ? 'Protocol linked' : `${protocolIds.length} protocols linked`}
+                    />
+                  )}
+                  {st === 'IN_PROGRESS' && reservedIds.length > 0 && (
+                    <Chip
+                      size="small"
+                      color="success"
+                      icon={<EventAvailableIcon />}
+                      label={`${reservedIds.length} equipment reserved`}
                     />
                   )}
                   <Box sx={{ flex: 1 }} />
@@ -361,9 +390,11 @@ export default function TechnicianBench() {
                       </Tooltip>
                     )}
                     {st === 'IN_PROGRESS' && (
-                      <Button size="small" variant="contained" color="success" startIcon={<CheckCircleIcon />} onClick={() => handleStateChange(op._id, 'COMPLETE')} sx={{ textTransform: 'none' }}>
-                        Mark complete
-                      </Button>
+                      <Tooltip title={reservedIds.length > 0 ? 'Completing the operation releases the equipment reserved for it.' : ''} disableHoverListener={reservedIds.length === 0}>
+                        <Button size="small" variant="contained" color="success" startIcon={<CheckCircleIcon />} onClick={() => handleStateChange(op._id, 'COMPLETE')} sx={{ textTransform: 'none' }}>
+                          Mark complete
+                        </Button>
+                      </Tooltip>
                     )}
                     {st === 'COMPLETE' && (
                       <Button size="small" variant="outlined" startIcon={<ReplayIcon />} onClick={() => handleStateChange(op._id, 'IN_PROGRESS')} sx={{ textTransform: 'none' }}>
@@ -428,6 +459,11 @@ export default function TechnicianBench() {
                                 protocolId={pid}
                                 completedStepIds={effectiveSteps}
                                 onToggleStep={(stepId, done) => handleToggleStep(op._id, serverSteps, stepId, done)}
+                                equipment={{
+                                  reservedIds,
+                                  blockedReason: equipmentBlockedReason(op.state),
+                                  onToggle: (itemId, itemName, reserve) => handleToggleEquipment(op._id, itemId, itemName, reserve)
+                                }}
                               />
                             </Box>
                           ))}

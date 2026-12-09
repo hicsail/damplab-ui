@@ -4,9 +4,11 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import { useQuery } from '@apollo/client';
 import { RESOLVE_PROTOCOL } from '../gql/queries';
 import { UserContext, UserContextProps } from '../contexts/UserContext';
+import { formatGqlError } from '../utils/gqlError';
 
 /** Resolve the REST protocols proxy endpoint from the configured GraphQL backend URL. */
 function protocolsApiUrl(id: string): string {
@@ -102,10 +104,25 @@ const stepBodySx = {
   wordBreak: 'break-word',
 } as const;
 
+/**
+ * Lets the step equipment chips reserve and release equipment for the operation
+ * being worked. Reservation is per operation, not per step: an item listed under
+ * two steps shows reserved under both.
+ */
+export interface EquipmentReservation {
+  /** Inventory ids the operation is holding now. */
+  reservedIds: string[];
+  /** Why nothing can be reserved right now (e.g. the operation has not started); null when it can. Releasing is always allowed. */
+  blockedReason?: string | null;
+  onToggle: (itemId: string, itemName: string, reserve: boolean) => Promise<void>;
+}
+
 interface ProtocolViewerProps {
   protocolId: string;
   completedStepIds: string[];
   onToggleStep: (stepId: string, done: boolean) => void;
+  /** Omit for read-only equipment chips. */
+  equipment?: EquipmentReservation;
 }
 
 /**
@@ -113,11 +130,14 @@ interface ProtocolViewerProps {
  * backend proxy, with a per-step completion checklist. Always offers a deep
  * link to protocols.io as a fallback.
  */
-export default function ProtocolViewer({ protocolId, completedStepIds, onToggleStep }: ProtocolViewerProps) {
+export default function ProtocolViewer({ protocolId, completedStepIds, onToggleStep, equipment }: ProtocolViewerProps) {
   const userContext = useContext(UserContext) as UserContextProps;
   const [protocol, setProtocol] = useState<ProtocolView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingEquipment, setPendingEquipment] = useState<Set<string>>(new Set());
+  // Shown under the step whose chip was clicked, not at the top of a long protocol where nobody would see it.
+  const [equipmentError, setEquipmentError] = useState<{ stepId: string; message: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -156,6 +176,24 @@ export default function ProtocolViewer({ protocolId, completedStepIds, onToggleS
     (resolvedData?.resolveProtocol?.steps ?? []).forEach((s: any) => m.set(s.stepId, s));
     return m;
   }, [resolvedData]);
+
+  const reserved = useMemo(() => new Set((equipment?.reservedIds ?? []).map(String)), [equipment?.reservedIds]);
+  const toggleEquipment = async (stepId: string, itemId: string, itemName: string, reserve: boolean): Promise<void> => {
+    if (!equipment || pendingEquipment.has(itemId)) return;
+    setEquipmentError(null);
+    setPendingEquipment((prev) => new Set(prev).add(itemId));
+    try {
+      await equipment.onToggle(itemId, itemName, reserve);
+    } catch (e) {
+      setEquipmentError({ stepId, message: formatGqlError(e, reserve ? `Could not reserve ${itemName}.` : `Could not release ${itemName}.`) });
+    } finally {
+      setPendingEquipment((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+    }
+  };
 
   const done = new Set(completedStepIds || []);
   const fallbackUrl = `https://www.protocols.io/view/${encodeURIComponent(protocolId)}`;
@@ -300,21 +338,29 @@ export default function ProtocolViewer({ protocolId, completedStepIds, onToggleS
                             .filter((p) => p?.station)
                             .map((p) => `${p.station.name} ×${p.quantity ?? 1}`)
                             .join(', ');
+                          const label = eq.missing ? 'equipment removed' : where ? `${eq.name} · ${where}` : `${eq.name} · no station`;
+                          const isReserved = reserved.has(String(eq.id));
+                          const pending = pendingEquipment.has(String(eq.id));
+                          // Releasing is always allowed; reserving waits on the operation.
+                          const clickable = !!equipment && !eq.missing && !pending && (isReserved || !equipment.blockedReason);
+                          const tip = !equipment || eq.missing
+                            ? ''
+                            : isReserved
+                              ? 'Reserved for this operation. Click to release it.'
+                              : equipment.blockedReason || 'Click to reserve for this operation.';
                           return (
-                            <Chip
-                              key={eq.id}
-                              size="small"
-                              variant="outlined"
-                              color={eq.missing || !where ? 'warning' : 'default'}
-                              icon={<BuildOutlinedIcon />}
-                              label={
-                                eq.missing
-                                  ? 'equipment removed'
-                                  : where
-                                  ? `${eq.name} · ${where}`
-                                  : `${eq.name} · no station`
-                              }
-                            />
+                            <Tooltip key={eq.id} title={tip} disableHoverListener={!tip}>
+                              <Chip
+                                size="small"
+                                variant={isReserved ? 'filled' : 'outlined'}
+                                color={isReserved ? 'success' : eq.missing || !where ? 'warning' : 'default'}
+                                icon={pending ? <CircularProgress size={12} color="inherit" /> : isReserved ? <EventAvailableIcon /> : <BuildOutlinedIcon />}
+                                label={isReserved ? `${label} · Reserved` : label}
+                                onClick={clickable ? () => void toggleEquipment(step.id, String(eq.id), eq.name, !isReserved) : undefined}
+                                aria-pressed={equipment && !eq.missing ? isReserved : undefined}
+                                sx={equipment && !eq.missing && !clickable && !pending ? { cursor: 'not-allowed' } : undefined}
+                              />
+                            </Tooltip>
                           );
                         })}
                         {(meta.issues ?? []).map((iss: string, i: number) => (
@@ -323,6 +369,11 @@ export default function ProtocolViewer({ protocolId, completedStepIds, onToggleS
                         {tags.map((tag: any, i: number) => (
                           <Chip key={`tag-${i}`} size="small" variant="outlined" color="info" label={`${tag.label}: ${tag.value ?? ''}`} />
                         ))}
+                        {equipmentError?.stepId === step.id && (
+                          <Alert severity="error" sx={{ width: '100%', py: 0 }} onClose={() => setEquipmentError(null)}>
+                            {equipmentError.message}
+                          </Alert>
+                        )}
                       </Stack>
                     );
                   })()}
