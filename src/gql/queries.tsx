@@ -1366,6 +1366,7 @@ export const GET_ASSIGNED_OPERATIONS = gql`
       isReadyToStart
       startedAt
       completedSteps
+      usedInventory
       additionalInstructions
       formData
       service {

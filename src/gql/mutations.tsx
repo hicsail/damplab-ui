@@ -124,6 +124,17 @@ export const MUTATE_NODE_STATUS = gql`
   }
 `;
 
+/** The bench's equipment chips: reserve or release one item for an in-progress operation. */
+export const SET_WORKFLOW_NODE_EQUIPMENT_RESERVED = gql`
+  mutation SetWorkflowNodeEquipmentReserved($workflowNode: ID!, $inventoryId: ID!, $reserved: Boolean!, $equipmentName: String) {
+    setWorkflowNodeEquipmentReserved(workflowNode: $workflowNode, inventoryId: $inventoryId, reserved: $reserved, equipmentName: $equipmentName) {
+      _id
+      id
+      usedInventory
+    }
+  }
+`;
+
 export const SET_WORKFLOW_NODE_COMPLETED_STEPS = gql`
   mutation SetWorkflowNodeCompletedSteps(
     $workflowNode: ID!
