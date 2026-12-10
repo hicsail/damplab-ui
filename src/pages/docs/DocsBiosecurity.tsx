@@ -9,7 +9,7 @@ import { DocsOnThisPage, DocsPageHeader, DocsSection, StatusChip, type DocsStatu
  *
  * Sources, so the next edit can be checked against them:
  *  - damplab-backend: src/job/job-screening.{service,constants,util}.ts (what is
- *    screened, provider modes, the auto-screen), src/aclid/* (Aclid screen,
+ *    screened, provider modes, staff's Screen), src/aclid/* (Aclid screen,
  *    polling, verdict mapping, customer verification), src/securedna/* (SecureDNA
  *    synthclient, standalone batches), src/job/biosecurity-view.ts (what customers see).
  *  - damplab-ui: components/technician/biosecurityStatus.ts (the five screening rows,
@@ -20,7 +20,8 @@ import { DocsOnThisPage, DocsPageHeader, DocsSection, StatusChip, type DocsStatu
  *    Bio" (30 Sep 2026). Neither is built in Canvas; keep that section loose.
  *
  * Accuracy notes for whoever edits this next:
- *  - Automatic screening on submit is on. KYC never runs automatically: staff press KYC.
+ *  - Automatic screening on submit is off: screening runs only when staff press Screen, and
+ *    KYC only when they press KYC.
  *  - A job is accepted only once its sequence screen has passed and the customer's KYC
  *    has passed, or an Administrator overrides. Canvas still does not cancel or release
  *    work on its own; don't write that screening "stops" or "holds" an order.

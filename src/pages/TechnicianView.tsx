@@ -881,7 +881,7 @@ export default function TechnicianView() {
     jobData ? jobStatusColor(jobState) : "default",
   );
   // Homology and KYC are the screenings with something behind them:
-  // SecureDNA and Aclid run on submission and the job carries their verdicts.
+  // SecureDNA and Aclid run when staff press Screen and the job carries their verdicts.
   // The other three are placeholders.
   const aclid = jobData?.aclidScreening ?? null;
   // Until the runs query answers, the job's own fields stand in; once it has, no runs means not screened.
