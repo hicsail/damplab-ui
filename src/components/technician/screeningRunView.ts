@@ -347,7 +347,7 @@ export function kycCardView(kyc: JobKyc | null, query: KycQueryState = {}): Scre
   if (query.error) return { status: 'UNAVAILABLE', statusText: KYC_COULD_NOT_LOAD_TEXT, lines: [formatGqlError(query.error, 'Could not load KYC.')], fromJob: null };
   if (!kyc && query.loading) return { status: 'UNAVAILABLE', statusText: KYC_CHECKING_TEXT, lines: [], fromJob: null };
   const check = kyc?.check;
-  if (!kyc || !check) return { status: 'UNAVAILABLE', statusText: 'Not run', lines: [KYC_NOT_RUN_LINE], fromJob: null };
+  if (!kyc || !check) return { status: 'UNAVAILABLE', statusText: 'Not run', lines: [kyc?.message || KYC_NOT_RUN_LINE], fromJob: null };
   const fromJob = kyc.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null;
   const ran = `Run ${formatSOWInstant(check.startedAt, 'datetime')}${check.triggeredBy ? ` by ${check.triggeredBy}` : ''}`;
   const lapse = kycLapse(kyc.state);

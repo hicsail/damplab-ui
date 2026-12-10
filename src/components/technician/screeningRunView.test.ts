@@ -211,6 +211,11 @@ describe('kycCardView (biosecurity-evaluate-and-tweak behaviour 13)', () => {
     expect(kycCardView(null)).toEqual({ status: 'UNAVAILABLE', statusText: 'Not run', lines: ['KYC has not been run for this customer.'], fromJob: null });
     expect(kycCardView({ state: 'NONE', message: 'm', check: null, fromJobId: null, fromJobName: null }).statusText).toBe('Not run');
   });
+  it('says why KYC cannot run when the server gave a reason, and the plain line otherwise (F51)', () => {
+    const noEmail = 'This job has no customer email, so KYC cannot run.';
+    expect(kycCardView({ state: 'NONE', message: noEmail, check: null, fromJobId: null, fromJobName: null })).toMatchObject({ status: 'UNAVAILABLE', statusText: 'Not run', lines: [noEmail] });
+    expect(kycCardView({ state: 'NONE', message: null, check: null, fromJobId: null, fromJobName: null }).lines).toEqual(['KYC has not been run for this customer.']);
+  });
   it('a current pass shows its status, date and who ran it', () => {
     expect(kycCardView(kycOf())).toMatchObject({ status: 'PASSED', statusText: 'Passed', lines: [ran, 'Verdict: no issues found'] });
   });
