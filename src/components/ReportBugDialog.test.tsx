@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FilesSection, PasteArea, ReportBugFields } from './ReportBugDialog';
+import { ClearResetButton, FilesSection, PasteArea, ReportBugFields } from './ReportBugDialog';
 import { emptyReportForm } from '../utils/bugReportForm';
 import { BugType } from '../gql/graphql';
 
@@ -9,7 +9,20 @@ const decode = (s: string) => s.replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&q
 const text = (el: React.ReactElement) => decode(renderToStaticMarkup(el).replace(/<style[^>]*>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
 const noop = () => undefined;
 
+describe('ClearResetButton (A11)', () => {
+  it('reads Clear/Reset, not New report', () => {
+    const out = text(<ClearResetButton onClick={noop} />);
+    expect(out).toContain('Clear/Reset');
+    expect(out).not.toContain('New report');
+  });
+});
+
 describe('ReportBugFields', () => {
+  it('offers only Bug and Feature in the Type radio (A13)', () => {
+    const html = renderToStaticMarkup(<ReportBugFields form={emptyReportForm('')} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
+    const typeValues = [...html.matchAll(/type="radio"[^>]*value="(BUG|FEATURE|OTHER)"/g)].map((m) => m[1]);
+    expect(typeValues).toEqual(['BUG', 'FEATURE']);
+  });
   it('shows the bug fields in order with the bug Importance labels', () => {
     const out = text(<ReportBugFields form={{ ...emptyReportForm('https://c/x'), type: BugType.Bug }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} filesSlot={<span>Attach files (optional)</span>} />);
     const order = ['Type', 'Name', 'Importance', 'Area', 'Sub-area', 'Brief summary', 'Steps to reproduce', 'Expected behavior', 'Actual behavior', 'Other notes', 'Attach files', 'Canvas Link/URL'];
@@ -18,20 +31,28 @@ describe('ReportBugFields', () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(out).toContain('Blocks my work');
   });
-  it('puts the Workaround checkbox right before its field, after Actual behavior and before Other notes, for a Bug (A9)', () => {
-    const out = text(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Bug }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
-    const at = (s: string) => out.indexOf(s);
-    expect(at('Actual behavior')).toBeLessThan(at('Workaround Workaround (If Applicable)'));
-    expect(at('Workaround (If Applicable)')).toBeLessThan(at('Other notes'));
-    const html = renderToStaticMarkup(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Bug, hasWorkaround: true }} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
-    expect(html).toMatch(/type="checkbox"[^>]*checked/);
+  const fields = (over: object, extra: object = {}) => renderToStaticMarkup(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Bug, ...over }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} {...extra} />);
+  it('labels the checkbox Known Workaround? and shows no Workaround field until it is ticked (A11)', () => {
+    const closed = text(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Bug }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
+    expect(closed).toContain('Known Workaround?');
+    expect(closed).not.toContain('Workaround (If Applicable)');
+    const open = fields({ hasWorkaround: true });
+    expect(open).toMatch(/type="checkbox"[^>]*checked/);
+    const t = decode(open.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+    expect(t.indexOf('Actual behavior')).toBeLessThan(t.indexOf('Known Workaround?'));
+    expect(t.indexOf('Known Workaround?')).toBeLessThan(t.indexOf('Workaround (If Applicable)'));
+    expect(t.indexOf('Workaround (If Applicable)')).toBeLessThan(t.indexOf('Other notes'));
+  });
+  it('keeps the typed workaround in form state while unticked, and shows it again when re-ticked (A11)', () => {
+    expect(fields({ hasWorkaround: false, workaround: 'use the old page' })).not.toContain('use the old page');
+    expect(fields({ hasWorkaround: true, workaround: 'use the old page' })).toContain('use the old page');
   });
   it('shows no Workaround checkbox or field for a Feature (A9)', () => {
     const out = text(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Feature }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
     expect(out).not.toContain('Workaround');
   });
   it('locks the Workaround checkbox and field while disabled (A9)', () => {
-    const html = renderToStaticMarkup(<ReportBugFields disabled form={{ ...emptyReportForm(''), type: BugType.Bug }} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
+    const html = renderToStaticMarkup(<ReportBugFields disabled form={{ ...emptyReportForm(''), type: BugType.Bug, hasWorkaround: true }} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
     // The whole form sits in one <fieldset disabled>, which locks the checkbox and the field alike.
     const inside = html.slice(html.indexOf('<fieldset disabled'), html.lastIndexOf('</fieldset>'));
     expect(inside).toContain('type="checkbox"');

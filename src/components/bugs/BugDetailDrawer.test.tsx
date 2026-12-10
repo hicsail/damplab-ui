@@ -30,6 +30,14 @@ describe('BugDetailView (R8)', () => {
     expect(html(<BugDetailView detail={detail({ type: BugType.Feature, hasWorkaround: true })} staff={false} commentBox={null} />)).not.toContain('>Workaround<');
   });
 
+  it('shows an Other row with an Other chip, its body as it is and no Workaround (A13)', () => {
+    const out = html(<BugDetailView detail={detail({ type: BugType.Other, hasWorkaround: null })} staff={false} commentBox={null} />);
+    expect(out).toContain('>Other<');
+    expect(out).toContain('Total is off');
+    expect(out).not.toContain('Workaround');
+    expect(html(<BugDetailView detail={detail({ type: BugType.Other, hasWorkaround: true })} staff={false} commentBox={null} />)).not.toContain('>Workaround<');
+  });
+
   it('shows no Workaround on an A7 summary row (A9)', () => {
     expect(html(<BugDetailView detail={detail({ type: BugType.Bug, hasWorkaround: true, mergedParent: true })} staff={false} commentBox={null} />)).not.toContain('Workaround');
   });

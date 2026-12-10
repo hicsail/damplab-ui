@@ -1,6 +1,6 @@
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Link, Typography } from '@mui/material';
 import type { BugItem } from '../../gql/graphql';
-import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
+import { ENV_LABEL, formatBugDate, TYPE_LABEL } from '../../utils/bugFilters';
 import { ImportanceChip, StatusChip } from './BugChips';
 
 export default function BugTable({ items, staff, onOpen }: { items: BugItem[]; staff: boolean; onOpen: (id: string) => void }) {
@@ -25,7 +25,7 @@ export default function BugTable({ items, staff, onOpen }: { items: BugItem[]; s
               <TableCell><StatusChip value={i.status} /></TableCell>
               {/* A7: a merged parent shows name, status and occurrences; every other cell is withheld and reads as a dash. */}
               <TableCell>{i.mergedParent ? '—' : <ImportanceChip value={i.importance} />}</TableCell>
-              <TableCell>{!i.mergedParent && i.type === 'FEATURE' ? 'Feature' : !i.mergedParent && i.type === 'BUG' ? 'Bug' : '—'}</TableCell>
+              <TableCell>{!i.mergedParent && i.type ? TYPE_LABEL[i.type] : '—'}</TableCell>
               <TableCell>{!i.mergedParent && i.areas?.length ? i.areas.join(', ') : '—'}</TableCell>
               <TableCell>{(!i.mergedParent && i.reporterName) || '—'}</TableCell>
               <TableCell>{i.mergedParent ? '—' : formatBugDate(i.reportedOn)}</TableCell>

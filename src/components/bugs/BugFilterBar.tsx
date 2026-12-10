@@ -1,6 +1,6 @@
 import { Autocomplete, FormControlLabel, MenuItem, Stack, Switch, TextField } from '@mui/material';
-import type { BugItem } from '../../gql/graphql';
-import { ENV_LABEL, facetValues, FILTER_KEYS, IMPORTANCE_LABEL, STAFF_ONLY_FILTERS, STATUS_LABEL, type BugFilters, type FilterKey, type SortKey } from '../../utils/bugFilters';
+import type { BugItem, BugType } from '../../gql/graphql';
+import { ENV_LABEL, facetValues, FILTER_KEYS, IMPORTANCE_LABEL, STAFF_ONLY_FILTERS, STATUS_LABEL, TYPE_LABEL, type BugFilters, type FilterKey, type SortKey } from '../../utils/bugFilters';
 
 const FILTER_LABEL: Record<FilterKey, string> = {
   status: 'Status', type: 'Type', importance: 'Importance', area: 'Area', subArea: 'Sub-area', owner: 'Owner', role: 'Reporter Role',
@@ -11,7 +11,7 @@ const optionLabel = (key: FilterKey, v: string): string =>
   key === 'status' ? (STATUS_LABEL as Record<string, string>)[v] ?? v
   : key === 'importance' ? (IMPORTANCE_LABEL as Record<string, string>)[v] ?? v
   : key === 'env' ? (ENV_LABEL as Record<string, string>)[v] ?? v
-  : key === 'type' ? (v === 'FEATURE' ? 'Feature' : 'Bug') : v;
+  : key === 'type' ? (TYPE_LABEL[v as BugType] ?? v) : v;
 
 export default function BugFilterBar({ items, filters, staff, onChange }: { items: BugItem[]; filters: BugFilters; staff: boolean; onChange: (f: BugFilters) => void }) {
   const keys = FILTER_KEYS.filter((k) => staff || !STAFF_ONLY_FILTERS.includes(k));

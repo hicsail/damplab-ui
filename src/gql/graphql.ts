@@ -491,7 +491,9 @@ export enum BugStatus {
   InProgress = 'IN_PROGRESS',
   InReview = 'IN_REVIEW',
   NeedsClarification = 'NEEDS_CLARIFICATION',
-  Open = 'OPEN'
+  Open = 'OPEN',
+  Queued = 'QUEUED',
+  Triaging = 'TRIAGING'
 }
 
 export type BugTrackerStatus = {
@@ -512,7 +514,8 @@ export type BugTrackerStatus = {
 
 export enum BugType {
   Bug = 'BUG',
-  Feature = 'FEATURE'
+  Feature = 'FEATURE',
+  Other = 'OTHER'
 }
 
 export type Bundle = {

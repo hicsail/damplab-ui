@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BugSeverity, BugStatus, BugType, CanvasEnv, type BugItem } from '../gql/graphql';
-import { formatBugDate, applyBugFilters, facetValues, filtersToParams, groupByStatus, parseBugFilters, STATUS_LABEL, STATUS_ORDER } from './bugFilters';
+import { formatBugDate, applyBugFilters, facetValues, filtersToParams, groupByStatus, parseBugFilters, STATUS_LABEL, STATUS_ORDER, TYPE_LABEL } from './bugFilters';
 
 const item = (id: string, over: Partial<BugItem> = {}): BugItem => ({
   id, name: `Item ${id}`, status: BugStatus.Open, type: BugType.Bug, importance: BugSeverity.Minor, areas: ['Jobs'], subAreas: [], owners: [],
@@ -70,12 +70,22 @@ describe('bug filters (R9)', () => {
   });
 
   it('groups the board by status in database order', () => {
-    expect(STATUS_ORDER).toEqual([BugStatus.Open, BugStatus.NeedsClarification, BugStatus.InProgress, BugStatus.InReview, BugStatus.Duplicate, BugStatus.Canceled, BugStatus.Completed]);
-    expect(STATUS_ORDER.map((s) => STATUS_LABEL[s])).toEqual(['Open', 'Needs Clarification', 'In Progress', 'In Review', 'Duplicate', 'Canceled', 'Completed']);
+    expect(STATUS_ORDER).toEqual([BugStatus.Triaging, BugStatus.NeedsClarification, BugStatus.Open, BugStatus.Queued, BugStatus.InProgress, BugStatus.InReview, BugStatus.Duplicate, BugStatus.Canceled, BugStatus.Completed]);
+    expect(STATUS_ORDER.map((s) => STATUS_LABEL[s])).toEqual(['Triaging', 'Needs Clarification', 'Open', 'Queued', 'In Progress', 'In Review', 'Duplicate', 'Canceled', 'Completed']);
     const g = groupByStatus(items);
     expect(ids(g[BugStatus.Open])).toEqual(['a', 'c']);
     expect(ids(g[BugStatus.Completed])).toEqual(['b']);
     expect(g[BugStatus.InReview]).toEqual([]);
+    expect(g[BugStatus.Triaging]).toEqual([]);
+    expect(g[BugStatus.Queued]).toEqual([]);
+  });
+
+  it('labels and filters by Type Other (A13)', () => {
+    expect(TYPE_LABEL).toEqual({ BUG: 'Bug', FEATURE: 'Feature', OTHER: 'Other' });
+    const other = { ...items[0], id: 'o', type: BugType.Other };
+    const all = [...items, other];
+    expect(facetValues(all, 'type')).toContain('OTHER');
+    expect(ids(applyBugFilters(all, parseBugFilters(new URLSearchParams('type=OTHER'), { defaultEnv: null }), { staff: false }))).toEqual(['o']);
   });
 });
 

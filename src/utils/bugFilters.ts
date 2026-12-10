@@ -1,12 +1,14 @@
-import { BugSeverity, BugStatus, CanvasEnv, type BugItem } from '../gql/graphql';
+import { BugSeverity, BugStatus, BugType, CanvasEnv, type BugItem } from '../gql/graphql';
 
 export const STATUS_ORDER: BugStatus[] = [
-  BugStatus.Open, BugStatus.NeedsClarification, BugStatus.InProgress, BugStatus.InReview, BugStatus.Duplicate, BugStatus.Canceled, BugStatus.Completed
+  BugStatus.Triaging, BugStatus.NeedsClarification, BugStatus.Open, BugStatus.Queued, BugStatus.InProgress, BugStatus.InReview, BugStatus.Duplicate, BugStatus.Canceled, BugStatus.Completed
 ];
 export const STATUS_LABEL: Record<BugStatus, string> = {
+  [BugStatus.Triaging]: 'Triaging', [BugStatus.Queued]: 'Queued',
   [BugStatus.Open]: 'Open', [BugStatus.NeedsClarification]: 'Needs Clarification', [BugStatus.InProgress]: 'In Progress',
   [BugStatus.InReview]: 'In Review', [BugStatus.Duplicate]: 'Duplicate', [BugStatus.Canceled]: 'Canceled', [BugStatus.Completed]: 'Completed'
 };
+export const TYPE_LABEL: Record<BugType, string> = { [BugType.Bug]: 'Bug', [BugType.Feature]: 'Feature', [BugType.Other]: 'Other' };
 export const IMPORTANCE_LABEL: Record<BugSeverity, string> = {
   [BugSeverity.Blocker]: 'Blocker', [BugSeverity.Major]: 'Major', [BugSeverity.Minor]: 'Minor', [BugSeverity.Cosmetic]: 'Cosmetic'
 };

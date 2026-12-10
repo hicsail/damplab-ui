@@ -10,7 +10,7 @@ import { ADD_BUG_COMMENT, CREATE_BUG_COMMENT_UPLOAD_URLS } from '../../gql/mutat
 import { BugType, type BugItemDetail } from '../../gql/graphql';
 import { PERMISSIONS, usePermissions } from '../../hooks/usePermissions';
 import { effectiveMaxBytes, MAX_COMMENT_FILES, uploadToPresigned, validateFiles } from '../../utils/bugFiles';
-import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
+import { ENV_LABEL, formatBugDate, TYPE_LABEL } from '../../utils/bugFilters';
 import { ImportanceChip, StatusChip } from './BugChips';
 import { bugActionError } from '../../utils/bugErrors';
 import { formatGqlError } from '../../utils/gqlError';
@@ -49,7 +49,7 @@ export function BugDetailView({ detail, staff, commentBox }: { detail: BugItemDe
       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
         <StatusChip value={i.status} />
         <ImportanceChip value={i.importance} />
-        {i.type && <Chip size="small" variant="outlined" label={i.type === 'FEATURE' ? 'Feature' : 'Bug'} />}
+        {i.type && <Chip size="small" variant="outlined" label={TYPE_LABEL[i.type]} />}
         {i.isMine && <Chip size="small" color="primary" variant="outlined" label="Yours" />}
         {staff && i.notionUrl && (
           <Button size="small" href={i.notionUrl} target="_blank" rel="noopener noreferrer" endIcon={<OpenInNewIcon fontSize="small" />}>Open in Notion</Button>

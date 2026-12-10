@@ -58,6 +58,14 @@ describe('report form (R2)', () => {
     expect(toReportBugInput({ ...bug, hasWorkaround: false, workaround: '' }, ctx).hasWorkaround).toBe(false);
   });
 
+  it('sends no workaround text when Known Workaround? is unticked, though the text is kept in the form (A11)', () => {
+    const bug = { ...emptyReportForm(''), type: BugType.Bug, name: 'x', importance: BugSeverity.Minor, areas: ['Jobs'], summary: 's', hasWorkaround: false, workaround: 'typed then unticked' };
+    const out = toReportBugInput(bug, { canvasVersion: 'v', userAgent: 'UA' });
+    expect(out.hasWorkaround).toBe(false);
+    expect(out.details).toEqual({ summary: 's' });
+    expect(bug.workaround).toBe('typed then unticked');
+  });
+
   it('sends neither Workaround field for a Feature (A9)', () => {
     const feat = { ...emptyReportForm(''), type: BugType.Feature, name: 'x', importance: BugSeverity.Minor, areas: ['Jobs'], summary: 's', hasWorkaround: true, workaround: 'typed as a Bug' };
     const out = toReportBugInput(feat, { canvasVersion: 'v', userAgent: 'UA' });

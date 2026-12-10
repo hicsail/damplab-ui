@@ -8,7 +8,7 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import { GET_BUG_FORM_OPTIONS } from '../gql/queries';
 import { ADD_BUG_ATTACHMENTS, CREATE_BUG_ATTACHMENT_UPLOAD_URLS, REPORT_BUG } from '../gql/mutations';
 import { BugSeverity, BugType } from '../gql/graphql';
-import { detailFieldsFor, emptyReportForm, IMPORTANCE_CHOICES, NAME_MAX, toReportBugInput, validateReportForm, type ReportForm } from '../utils/bugReportForm';
+import { detailFieldsFor, emptyReportForm, IMPORTANCE_CHOICES, NAME_MAX, reportable, toReportBugInput, validateReportForm, type ReportForm } from '../utils/bugReportForm';
 import { effectiveMaxBytes, formatBytes, MAX_REPORT_FILES, uploadToPresigned, validateFiles } from '../utils/bugFiles';
 import { BugFilesError, submitBugReport } from '../utils/submitBugReport';
 import { APP_VERSION } from '../utils/appVersion';
@@ -49,9 +49,14 @@ export function PasteArea({ disabled, onPasteFiles, existingNames = [] }: { disa
   );
 }
 
+/** A2/A11: wipes the form and the draft; the label is "Clear/Reset". */
+export function ClearResetButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return <Button onClick={onClick} disabled={disabled} sx={{ mr: 'auto' }}>Clear/Reset</Button>;
+}
+
 /** The form body, separated from Apollo so it renders in a static test (R2 field order). */
 export function ReportBugFields({ form, errors, areas, subAreas, onChange, filesSlot, optionsError, onRetryOptions, disabled }: { onRetryOptions?: () => void; disabled?: boolean; optionsError?: string | null; filesSlot?: ReactNode; form: ReportForm; errors: Errors; areas: string[]; subAreas: string[]; onChange: (patch: Partial<ReportForm>) => void }) {
-  const choices = IMPORTANCE_CHOICES[(form.type || BugType.Bug) as BugType];
+  const choices = IMPORTANCE_CHOICES[reportable(form.type)];
   return (
     <Stack spacing={2}>
       <fieldset disabled={disabled} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
@@ -87,10 +92,11 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
       {detailFieldsFor(form.type).map((f) => (
         <React.Fragment key={f.key}>
           {f.key === 'workaround' && (
-            <FormControlLabel label="Workaround" control={<Checkbox checked={form.hasWorkaround} onChange={(e) => onChange({ hasWorkaround: e.target.checked })} />} />
+            <FormControlLabel label="Known Workaround?" control={<Checkbox checked={form.hasWorkaround} onChange={(e) => onChange({ hasWorkaround: e.target.checked })} />} />
           )}
-          <TextField label={f.label} required={f.required} value={form[f.key]} onChange={(e) => onChange({ [f.key]: e.target.value } as Partial<ReportForm>)}
-            error={!!errors[f.key]} helperText={errors[f.key]} multiline minRows={f.key === 'summary' ? 2 : 3} fullWidth />
+          {/* A11: unticking only hides the field; its text stays in the form (and the draft) for a re-tick. */}
+          {(f.key !== 'workaround' || form.hasWorkaround) && <TextField label={f.label} required={f.required} value={form[f.key]} onChange={(e) => onChange({ [f.key]: e.target.value } as Partial<ReportForm>)}
+            error={!!errors[f.key]} helperText={errors[f.key]} multiline minRows={f.key === 'summary' ? 2 : 3} fullWidth />}
         </React.Fragment>
       ))}
       {filesSlot}
@@ -241,7 +247,7 @@ export default function ReportBugDialog({ open, onClose, initialUrl, onSubmitted
         )}
       </DialogContent>
       <DialogActions>
-        {!done && <Button onClick={startFresh} disabled={submitting} sx={{ mr: 'auto' }}>New report</Button>}
+        {!done && <ClearResetButton onClick={startFresh} disabled={submitting} />}
         <Button onClick={close} disabled={submitting}>{done ? 'Close' : 'Cancel'}</Button>
         {!done && <Button variant="contained" onClick={submit} disabled={submitting}>{submitting ? 'Sending…' : savedBugId.current ? 'Retry files' : 'Send report'}</Button>}
       </DialogActions>

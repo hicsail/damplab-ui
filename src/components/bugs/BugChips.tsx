@@ -5,8 +5,8 @@ import { IMPORTANCE_LABEL, STATUS_LABEL } from '../../utils/bugFilters';
 const IMPORTANCE_COLOR: Record<BugSeverity, 'error' | 'warning' | 'info' | 'default'> = {
   [BugSeverity.Blocker]: 'error', [BugSeverity.Major]: 'warning', [BugSeverity.Minor]: 'info', [BugSeverity.Cosmetic]: 'default'
 };
-const STATUS_COLOR: Record<BugStatus, 'default' | 'primary' | 'warning' | 'error' | 'secondary' | 'success'> = {
-  [BugStatus.Open]: 'primary', [BugStatus.NeedsClarification]: 'error', [BugStatus.InProgress]: 'warning', [BugStatus.InReview]: 'secondary',
+const STATUS_COLOR: Record<BugStatus, 'default' | 'primary' | 'warning' | 'error' | 'secondary' | 'success' | 'info'> = {
+  [BugStatus.Triaging]: 'error', [BugStatus.NeedsClarification]: 'error', [BugStatus.Open]: 'primary', [BugStatus.Queued]: 'info', [BugStatus.InProgress]: 'warning', [BugStatus.InReview]: 'secondary',
   [BugStatus.Duplicate]: 'default', [BugStatus.Canceled]: 'default', [BugStatus.Completed]: 'success'
 };
 
