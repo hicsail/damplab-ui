@@ -34,16 +34,22 @@ describe('NotionStatusView', () => {
     expect(out).toContain('Broken invoice');
     expect(out).toContain('Retry');
   });
-  it('lists each status mismatch under a heading, like the missing columns (A10)', () => {
-    const probe = { missingProperties: ['Workaround'], statusMismatches: ['Notion has a Status "On hold" Canvas does not know', 'Canvas has "Completed" but Notion does not'] } as never;
-    const out = text(<NotionStatusView {...base} status={{ configured: true, error: null, ...(probe as object) } as never} />);
+  it('lists each status mismatch and missing column once, as the backend sends them (A10, F36, F38)', () => {
+    const mismatch = ['Notion has a Status "On hold" Canvas does not know', 'Canvas has "Completed" but Notion does not'];
+    const status = { configured: true, error: null, missingProperties: ['Workaround', 'Files'], statusMismatches: mismatch } as never;
+    const out = text(<NotionStatusView {...base} status={status} />);
     expect(out).toContain('Status mismatch (2)');
-    expect(out).toContain('Notion has a Status "On hold" Canvas does not know');
-    expect(out).toContain('Canvas has "Completed" but Notion does not');
+    expect(out).toContain('Missing columns (2)');
+    for (const line of [...mismatch, 'Workaround', 'Files']) expect(out.split(line).length - 1).toBe(1);
+  });
+  it('still shows an unrelated error beside the lists', () => {
+    const out = text(<NotionStatusView {...base} status={{ configured: true, error: 'Unauthorized', missingProperties: [], statusMismatches: [] } as never} />);
+    expect(out).toContain('Notion: Unauthorized');
   });
   it('shows nothing extra when there are no mismatches (A10)', () => {
     const out = text(<NotionStatusView {...base} status={{ configured: true, error: null, missingProperties: [], statusMismatches: [] } as never} />);
     expect(out).not.toContain('Status mismatch');
+    expect(out).not.toContain('Missing columns');
   });
   it('warns once per failed query so staff know the panel is incomplete (F9)', () => {
     const out = text(<NotionStatusView {...base} status={null} statusError="status down" pendingError="pending down" />);

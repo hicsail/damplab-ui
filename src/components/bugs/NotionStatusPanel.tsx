@@ -12,7 +12,7 @@ const ability = (probe: BugTrackerStatus | null, ok?: boolean) => (probe ? (ok ?
 
 /** Presentational half: R13 "not connected", R3 "Not yet in Notion" with Retry, D4 "Run write test". */
 export function NotionStatusView({ status, probe, pending, probing, retrying, error, statusError, pendingError, onRunProbe, onRetry }: {
-  status?: (Pick<BugTrackerStatus, 'configured' | 'error'> & Partial<Pick<BugTrackerStatus, 'statusMismatches'>>) | null;
+  status?: (Pick<BugTrackerStatus, 'configured' | 'error'> & Partial<Pick<BugTrackerStatus, 'statusMismatches' | 'missingProperties'>>) | null;
   probe: BugTrackerStatus | null;
   pending: Pending[];
   probing: boolean;
@@ -40,6 +40,14 @@ export function NotionStatusView({ status, probe, pending, probing, retrying, er
             Create a row: {ability(probe, probe?.canInsert)} · Comment: {ability(probe, probe?.canComment)}{probe?.error ? ` — ${probe.error}` : ''}
           </Typography>
         </Box>
+      )}
+      {!!status?.missingProperties?.length && (
+        <Alert severity="warning" icon={false}>
+          <Typography variant="subtitle2">Missing columns ({status.missingProperties.length})</Typography>
+          <List dense disablePadding>
+            {status.missingProperties.map((name) => <ListItem key={name} disableGutters><ListItemText primary={name} /></ListItem>)}
+          </List>
+        </Alert>
       )}
       {!!status?.statusMismatches?.length && (
         <Alert severity="warning" icon={false}>

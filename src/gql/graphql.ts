@@ -421,6 +421,7 @@ export type BugReport = {
   description: Scalars['String']['output'];
   /** What the reporter expected to happen */
   expected?: Maybe<Scalars['String']['output']>;
+  hasWorkaround?: Maybe<Scalars['Boolean']['output']>;
   id: Scalars['ID']['output'];
   name?: Maybe<Scalars['String']['output']>;
   notionPageId?: Maybe<Scalars['String']['output']>;
@@ -438,6 +439,7 @@ export type BugReport = {
   /** Optional session/campaign tag (e.g. "testathon") for filtering */
   tag?: Maybe<Scalars['String']['output']>;
   type?: Maybe<BugType>;
+  workaround?: Maybe<Scalars['String']['output']>;
 };
 
 /** Lightweight view of a bug report for list screens */
