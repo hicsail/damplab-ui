@@ -6,66 +6,11 @@ import {
   biosecurityFromJob,
   biosecurityStatusColor,
   biosecurityStatusLabel,
-  compositeBiosecurityStatus,
-  customerDetail,
-  customerVerificationPresentation,
   homologyBackupSentence,
   homologyDetail,
   homologyStatusFrom,
-  staffHomologyNote,
-  type BiosecurityScreeningStatus,
-  type BiosecurityScreenings
+  staffHomologyNote
 } from './biosecurityStatus';
-
-const all = (status: BiosecurityScreeningStatus): BiosecurityScreenings => ({
-  HOMOLOGY: status,
-  CUSTOMER: status,
-  METADATA: status,
-  WATERMARKING: status,
-  FUNCTIONAL: status
-});
-
-describe('compositeBiosecurityStatus', () => {
-  it('rolls up to passed when every screening that reported passed', () => {
-    expect(compositeBiosecurityStatus(all('PASSED'))).toBe('PASSED');
-  });
-
-  it('lets a single failure dominate everything else', () => {
-    expect(compositeBiosecurityStatus({ ...all('PASSED'), HOMOLOGY: 'FAILED' })).toBe('FAILED');
-    expect(compositeBiosecurityStatus({ ...all('IN_PROGRESS'), CUSTOMER: 'FAILED' })).toBe('FAILED');
-  });
-
-  it('reports in progress over a screening that has already passed', () => {
-    expect(compositeBiosecurityStatus({ ...all('PASSED'), METADATA: 'IN_PROGRESS' })).toBe('IN_PROGRESS');
-  });
-
-  /**
-   * `UNAVAILABLE` means the screening could not run for this job, not that it is
-   * pending — so it neither drags the rollup down nor props it up. This is the
-   * one rule that changed when the card grew to five screenings: three of them
-   * are unavailable on every job today, and a card that read "Unavailable"
-   * while homology had passed and customer was running would be telling the
-   * technician nothing.
-   */
-  it('ignores an unavailable screening rather than suppressing a verdict', () => {
-    expect(compositeBiosecurityStatus({ ...all('UNAVAILABLE'), CUSTOMER: 'PASSED' })).toBe('PASSED');
-    expect(compositeBiosecurityStatus({ ...all('UNAVAILABLE'), CUSTOMER: 'FAILED' })).toBe('FAILED');
-  });
-
-  it('is unavailable only when nothing reported at all', () => {
-    expect(compositeBiosecurityStatus(all('UNAVAILABLE'))).toBe('UNAVAILABLE');
-    expect(compositeBiosecurityStatus({})).toBe('UNAVAILABLE');
-    expect(compositeBiosecurityStatus(null)).toBe('UNAVAILABLE');
-  });
-
-  it('treats a missing screening as unavailable', () => {
-    expect(compositeBiosecurityStatus({ HOMOLOGY: 'PASSED' })).toBe('PASSED');
-  });
-
-  it('is unavailable for the four screenings that have no implementation yet', () => {
-    expect(compositeBiosecurityStatus(PLACEHOLDER_BIOSECURITY)).toBe('UNAVAILABLE');
-  });
-});
 
 describe('biosecurityStatusColor / biosecurityStatusLabel', () => {
   it('renders an unavailable screening grey rather than green', () => {
@@ -77,7 +22,7 @@ describe('biosecurityStatusColor / biosecurityStatusLabel', () => {
     expect(biosecurityStatusColor('IN_PROGRESS')).toBe('info');
     expect(biosecurityStatusColor('PASSED')).toBe('success');
     expect(biosecurityStatusColor('FAILED')).toBe('error');
-    expect(biosecurityStatusLabel('IN_PROGRESS')).toBe('In Progress');
+    expect(biosecurityStatusLabel('IN_PROGRESS')).toBe('In progress');
     expect(biosecurityStatusLabel('PASSED')).toBe('Passed');
     expect(biosecurityStatusLabel('FAILED')).toBe('Failed');
   });
@@ -94,7 +39,7 @@ describe('BIOSECURITY_SCREENING_GROUPS', () => {
   });
 
   it('orders each group the way the card reads it', () => {
-    expect(BIOSECURITY_SCREENING_GROUPS[0].screenings.map((s) => s.label)).toEqual(['Homology', 'Customer']);
+    expect(BIOSECURITY_SCREENING_GROUPS[0].screenings.map((s) => s.label)).toEqual(['Homology', 'KYC']);
     expect(BIOSECURITY_SCREENING_GROUPS[1].screenings.map((s) => s.label)).toEqual([
       'Metadata',
       'Watermarking',
@@ -105,7 +50,7 @@ describe('BIOSECURITY_SCREENING_GROUPS', () => {
   it('flattens into the five screenings the card shows, in card order', () => {
     expect(BIOSECURITY_SCREENINGS.map((s) => s.label)).toEqual([
       'Homology',
-      'Customer',
+      'KYC',
       'Metadata',
       'Watermarking',
       'Functional'
@@ -161,62 +106,14 @@ describe('biosecurityFromJob', () => {
     expect(screenings.METADATA).toBe('UNAVAILABLE');
   });
 
-  it('reads Customer from aclidScreening.customerStatus, Unavailable when absent', () => {
+  it('CUSTOMER is the placeholder: KYC comes from jobKyc, never from aclidScreening.customerStatus', () => {
     expect(biosecurityFromJob(null).CUSTOMER).toBe('UNAVAILABLE');
-    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'PASSED' } }).CUSTOMER).toBe('PASSED');
-    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'FAILED' } }).CUSTOMER).toBe('FAILED');
-  });
-
-  it('rolls up to Unavailable when nothing ran, not In Progress', () => {
-    expect(compositeBiosecurityStatus(biosecurityFromJob(null))).toBe('UNAVAILABLE');
+    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'PASSED' } }).CUSTOMER).toBe('UNAVAILABLE');
+    expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'FAILED' } }).CUSTOMER).toBe('UNAVAILABLE');
   });
 
   it('covers every screening the card renders', () => {
     expect(Object.keys(biosecurityFromJob(null)).sort()).toEqual(BIOSECURITY_SCREENINGS.map((s) => s.key).sort());
-  });
-
-  it('rolls up to Failed when SecureDNA denied synthesis', () => {
-    expect(compositeBiosecurityStatus(biosecurityFromJob({ homologyScreening: { status: 'FAILED' } }))).toBe('FAILED');
-  });
-
-  /**
-   * The invariant the customer card broke while its query left
-   * `homologyScreening` unselected: a KYC pass must never let the card read
-   * Passed over a failed homology verdict. A false clear on a safety verdict,
-   * shown to the person whose sequence was flagged.
-   */
-  it('stays Failed when homology failed and the customer passed KYC', () => {
-    const screenings = biosecurityFromJob({
-      homologyScreening: { status: 'FAILED' },
-      aclidScreening: { customerStatus: 'PASSED' }
-    });
-    expect(screenings.HOMOLOGY).toBe('FAILED');
-    expect(screenings.CUSTOMER).toBe('PASSED');
-    expect(compositeBiosecurityStatus(screenings)).toBe('FAILED');
-  });
-});
-
-describe('customerDetail', () => {
-  it('prompts identity verification while customer screening is in progress', () => {
-    expect(customerDetail({ customerStatus: 'IN_PROGRESS' })).toBe('Complete identity verification');
-  });
-
-  it('needs no line when customer verification passed', () => {
-    expect(customerDetail({ customerStatus: 'PASSED' })).toBeNull();
-  });
-
-  it("surfaces the server's reason for a failure or an unavailable screen", () => {
-    expect(customerDetail({ customerStatus: 'FAILED', detail: 'Identity could not be verified' })).toBe(
-      'Identity could not be verified'
-    );
-    expect(customerDetail({ customerStatus: 'UNAVAILABLE', detail: 'Aclid customer check not started' })).toBe(
-      'Aclid customer check not started'
-    );
-  });
-
-  it('is null when there is nothing worth saying', () => {
-    expect(customerDetail(null)).toBeNull();
-    expect(customerDetail({ customerStatus: 'UNAVAILABLE', detail: '   ' })).toBeNull();
   });
 });
 
@@ -337,27 +234,5 @@ describe('staffHomologyNote', () => {
       { screenId: 'scr_3', regulatoryStatus: 'not_controlled' }
     );
     expect(result.note).toBe('1 sequence cleared by Aclid · Aclid regulatory status: not controlled');
-  });
-});
-
-describe('customerVerificationPresentation', () => {
-  it('offers the button only while verification has not been submitted', () => {
-    expect(customerVerificationPresentation(null)).toEqual({ label: 'Not submitted', canVerify: true });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'not_submitted' })).toEqual({
-      label: 'Not submitted',
-      canVerify: true
-    });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'partially_submitted' })).toEqual({
-      label: 'Not submitted',
-      canVerify: true
-    });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'submitted' })).toEqual({
-      label: 'Submitted',
-      canVerify: false
-    });
-    expect(customerVerificationPresentation({ screenId: 's', verificationStatus: 'not_required' })).toEqual({
-      label: 'Not required',
-      canVerify: false
-    });
   });
 });

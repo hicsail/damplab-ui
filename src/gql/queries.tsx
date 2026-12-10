@@ -2514,6 +2514,7 @@ export const GET_SCREENING_RUN = gql`
         detail
       }
       unscreenedNotes
+      sequenceTextNote
       customer {
         status
         requesterId
@@ -2523,6 +2524,16 @@ export const GET_SCREENING_RUN = gql`
         counts
         detail
       }
+    }
+  }
+`;
+
+export const GET_SCREENING_RUN_SEQUENCES = gql`
+  query ScreeningRunSequences($runId: ID!) {
+    screeningRunSequences(runId: $runId) {
+      runId
+      name
+      sequence
     }
   }
 `;
@@ -2571,6 +2582,86 @@ export const GET_JOB_ACCEPTANCE_SCREENING = gql`
     jobAcceptanceScreening(jobId: $jobId) {
       state
       message
+      screenState
+      screenMessage
+    }
+  }
+`;
+
+export const GET_JOB_SCREENING_FRESHNESS = gql`
+  query JobScreeningFreshness($jobId: ID!) {
+    jobScreeningFreshness(jobId: $jobId) {
+      changedSinceLastScreen
+      lastScreenedAt
+    }
+  }
+`;
+
+export const GET_JOB_SCREENING_ACCEPTANCES = gql`
+  query JobScreeningAcceptances($jobId: ID!) {
+    jobScreeningAcceptances(jobId: $jobId) {
+      id
+      jobId
+      operationId
+      acceptedAt
+      acceptedByName
+      acceptedJobVersionNumber
+      overridden
+      gateState
+      gateMessage
+      screen {
+        runId
+        status
+        trigger
+        startedAt
+        completedAt
+        sequenceCount
+        unscreenedNoteCount
+        aclidHomologyStatus
+        triggeredBy
+      }
+      kyc {
+        checkId
+        state
+        status
+        verdict
+        decisionStatus
+        startedAt
+        completedAt
+        triggeredBy
+        fromJobId
+        fromJobName
+        name
+        company
+        email
+      }
+    }
+  }
+`;
+
+export const GET_JOB_KYC = gql`
+  query JobKyc($jobId: ID!) {
+    jobKyc(jobId: $jobId) {
+      state
+      message
+      fromJobId
+      fromJobName
+      check {
+        id
+        jobId
+        customerEmail
+        status
+        requesterId
+        verdict
+        decisionStatus
+        checks
+        counts
+        detail
+        screenId
+        triggeredBy
+        startedAt
+        completedAt
+      }
     }
   }
 `;

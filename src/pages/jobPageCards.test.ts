@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import clientView from './ClientView.tsx?raw';
 import technicianView from './TechnicianView.tsx?raw';
 import screener from './Screener.tsx?raw';
+import jobFeedbackModal from '../components/JobFeedbackModal.tsx?raw';
 
 const count = (source: string, needle: string): number => source.split(needle).length - 1;
 
@@ -38,5 +39,40 @@ describe('staff job page (behaviours 2, 3)', () => {
     expect(technicianView).not.toContain('Open hosted verification');
     expect(technicianView).not.toContain('openHostedVerification');
     expect(technicianView).toContain('START_JOB_CUSTOMER_VERIFICATION');
+  });
+
+  it('the KYC card reads jobKyc, fresh from the network, behind the same gate (behaviour 13)', () => {
+    expect(technicianView).toMatch(/GET_JOB_KYC[\s\S]{0,200}skip: !id \|\| !showBiosecurity[\s\S]{0,80}fetchPolicy: ["']network-only["']/);
+    expect(technicianView).toContain('refetchKyc()');
+    expect(technicianView).toContain('<ScreeningResults run={newestRun} kyc={kyc} kycQuery={kycQuery} />');
+    expect(technicianView).toContain('showRefreshResults(newestRun, kyc)');
+  });
+
+  it('the KYC card is told the job has no email the way the server decides it: the loaded job\'s trimmed email is empty (F52)', () => {
+    // From jobData, not the jobEmail state, which reads "" until the job loads.
+    expect(technicianView).toMatch(/const kycQuery = \{[^}]*noEmail: !!jobData && !\(jobData\.email \?\? ""\)\.trim\(\)/);
+    expect(technicianView).not.toMatch(/noEmail:[^,}]*jobEmail/);
+  });
+
+  it('Screen and KYC sit side by side, and the changed-values warning is in the always-visible pane (behaviours 1, 8)', () => {
+    expect(technicianView).toContain('screenButtonLabel(homologyBusy)');
+    expect(technicianView).toContain('kycButtonLabel(runningKyc)');
+    expect(technicianView).toContain('RUN_JOB_KYC');
+    expect(technicianView).toMatch(/GET_JOB_SCREENING_FRESHNESS[\s\S]{0,200}fetchPolicy: ["']network-only["']/);
+    expect(technicianView).toMatch(/!demoRun && freshnessWarning/);
+    expect(technicianView).toContain('refetchFreshness()');
+    expect(technicianView).not.toContain('screeningButtonLabel');
+    expect(technicianView).not.toContain('paneStatusLabel');
+  });
+});
+
+describe('review and override are the Administrator\'s (F12)', () => {
+  it('the Review Job button sits inside a customers:manage guard', () => {
+    expect(technicianView).toMatch(/can\(PERMISSIONS\.CustomersManage\) && \(\s*<Button(?:(?!<\/Button>)[\s\S])*Review Job/);
+  });
+
+  it('the override is offered on customers:manage, not on jobs:view-all', () => {
+    expect(jobFeedbackModal).toMatch(/screeningOverrideOffered\(\{[^}]*canOverride: can\(PERMISSIONS\.CustomersManage\)/);
+    expect(jobFeedbackModal).not.toMatch(/canOverride: can\(PERMISSIONS\.JobsViewAll\)/);
   });
 });

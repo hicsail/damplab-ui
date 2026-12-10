@@ -9,7 +9,7 @@ import { DocsOnThisPage, DocsPageHeader, DocsSection, StatusChip, type DocsStatu
  *
  * Sources, so the next edit can be checked against them:
  *  - damplab-backend: src/job/job-screening.{service,constants,util}.ts (what is
- *    screened, provider modes, the paused auto-screen), src/aclid/* (Aclid screen,
+ *    screened, provider modes, staff's Screen), src/aclid/* (Aclid screen,
  *    polling, verdict mapping, customer verification), src/securedna/* (SecureDNA
  *    synthclient, standalone batches), src/job/biosecurity-view.ts (what customers see).
  *  - damplab-ui: components/technician/biosecurityStatus.ts (the five screening rows,
@@ -20,12 +20,15 @@ import { DocsOnThisPage, DocsPageHeader, DocsSection, StatusChip, type DocsStatu
  *    Bio" (30 Sep 2026). Neither is built in Canvas; keep that section loose.
  *
  * Accuracy notes for whoever edits this next:
- *  - Automatic screening on submit is off (AUTO_SCREENING_ENABLED = false in
- *    job-screening.service.ts). Update "Current status" when it is turned back on.
- *  - Nothing in Canvas blocks a job on a FAILED result; staff decide. Don't write
- *    that screening "stops" or "holds" an order unless that becomes true in code.
+ *  - Automatic screening on submit is off: screening runs only when staff press Screen, and
+ *    KYC only when they press KYC.
+ *  - A job is accepted only once its sequence screen has passed and the customer's KYC
+ *    has passed, or an Administrator overrides. Canvas still does not cancel or release
+ *    work on its own; don't write that screening "stops" or "holds" an order.
  *  - Which checks Aclid's customer verification performs is Aclid's, not ours; don't
- *    enumerate them here. Sanctions/watchlist screening is not enabled.
+ *    enumerate them here. The lab reports Aclid's sanctions/watchlist screening is
+ *    enabled; the staff card's KYC is that check, and it is separate from the
+ *    identity-verification link the customer opens.
  *  - Deliberately left out because this page is public: API endpoints, hostnames,
  *    environment variables, thresholds beyond the ones a customer would notice.
  */
@@ -76,7 +79,7 @@ const grid = (cols: { sm?: number; md?: number; lg?: number }) => ({
 const PIPELINE = [
   { label: "Job submitted", caption: "workflow with DNA sequences in its forms" },
   { label: "Seqs extracted", caption: "from the fields of operations that use them" },
-  { label: "Homology screen", caption: "Aclid, with SecureDNA as backup" },
+  { label: "Homology screen", caption: "started by lab staff; Aclid, with SecureDNA as backup" },
   { label: "Customer verification", caption: "Aclid's hosted flow, linked to the screen" },
   { label: "Staff review", caption: "results on the job page decide next steps" },
 ];
@@ -311,8 +314,15 @@ export default function DocsBiosecurity() {
       <DocsSection
         id="customers"
         title="Customer screening"
-        intro="A sequence screen says nothing about who placed the order. Customer screening — often called “know your customer”, or KYC — covers that half, through Aclid."
+        intro="A sequence screen says nothing about who placed the order. Customer screening — often called “know your customer”, or KYC — covers that half, through Aclid. It has two parts: a sanctions and watchlist check that staff run, and an identity verification the customer completes."
       >
+        <Prose>
+          The check lab staff see as <b>KYC</b> is Aclid's sanctions and watchlist screening of the customer, run by
+          staff on the job page. A job is accepted only once that check has passed, unless an Administrator overrides it.
+        </Prose>
+        <Prose>
+          Separately from KYC, the customer can verify their identity. This verification does not decide whether a job is accepted.
+        </Prose>
         <Prose>
           Once a job has an Aclid sequence screen, Canvas can ask Aclid for a verification link tied to that screen. The
           customer opens it from their job page — embedded in Canvas, or on Aclid's own site — and completes Aclid's
@@ -352,7 +362,7 @@ export default function DocsBiosecurity() {
         id="results"
         title="Screening results"
         intro="Every screen ends in one of four states. 
-        On the job page, staff see each screen separately and an overall status that is the most cautious of them (any failed result makes the entire screen Failed)."
+        On the job page, staff see each screen separately: the status shown for the job follows the sequence screen, and KYC has its own card."
       >
         <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2, maxWidth: 760, mb: 2.5 }}>
           <Table size="small" aria-label="Screening result states">
@@ -369,8 +379,9 @@ export default function DocsBiosecurity() {
           </Table>
         </TableContainer>
         <Prose>
-          Screening informs a decision; it does not make one. A Failed result is put in front of DAMP Lab staff, who decide
-          with the customer what happens next. Canvas does not cancel or release work on its own.
+          A Failed result is put in front of DAMP Lab staff, who decide with the customer what happens next. Canvas will
+          not accept a job until its sequence screen and the customer's KYC have passed, unless an Administrator overrides
+          that; it does not cancel or release work on its own.
           Results are generally visible only to lab staff who can then decide what how to handle the job or what to communicate to the customer.
         </Prose>
       </DocsSection>

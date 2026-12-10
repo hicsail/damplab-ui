@@ -1,13 +1,16 @@
 import { formatSOWInstant } from '../../utils/sowDateUtils';
+import { formatGqlError } from '../../utils/gqlError';
 import {
   biosecurityFromJob,
+  biosecurityStatusColor,
   biosecurityStatusLabel,
   staffHomologyNote,
   type BiosecurityScreeningStatus,
   type BiosecurityScreenings
 } from './biosecurityStatus';
 import { ACLID_FRAMEWORK_LABELS, ACLID_REASON_CODES } from './aclidReasonCodes';
-import type { CustomerScreeningStatus, JobAcceptanceScreening, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
+import type { ChipStatusColor } from '../../utils/technicianProcessStatus';
+import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKycState, JobKyc, JobScreeningFreshness, ScreeningAcceptance, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
 import type { ScreeningBatch } from '../../securedna/types';
 
 export const NO_SCREENINGS_TEXT = 'No screenings recorded yet';
@@ -181,17 +184,51 @@ const HOMOLOGY_TEXT: Record<BiosecurityScreeningStatus, string> = {
 export const NOTHING_TO_SCREEN_TEXT = 'Nothing to screen';
 
 /**
- * A completed run that found no DNA to screen. A run with unscreened notes (a collection threw, a
- * table could not be read) also has zero sequences, but it blocks, so it is not "nothing to screen".
+ * Every input the Homology headline reads. The Screen half frozen on an acceptance record
+ * (`ScreeningAcceptanceScreen`) carries each one under the same name, so the record passes itself in
+ * and a field added here that the record does not freeze fails to compile.
  */
+export interface HomologyHeadlineInput {
+  status: BiosecurityScreeningStatus;
+  sequenceCount: number;
+  unscreenedNoteCount: number;
+  /** The run's Aclid leg; null when it had none. */
+  aclidHomologyStatus: BiosecurityScreeningStatus | null;
+}
+
+function headlineInputOf(run: ScreeningRunCard): HomologyHeadlineInput {
+  return {
+    status: run.status,
+    sequenceCount: run.sequenceCount,
+    unscreenedNoteCount: (run.unscreenedNotes ?? []).length,
+    aclidHomologyStatus: run.aclid?.homologyStatus ?? null
+  };
+}
+
+/**
+ * Unavailable only because it found no DNA, and its Aclid leg is not still running. A run with
+ * unscreened notes (a collection threw, a table could not be read) also has zero sequences, but it
+ * blocks, so it is not "nothing to screen".
+ */
+function foundNothingToScreen(input: HomologyHeadlineInput): boolean {
+  return input.status === 'UNAVAILABLE' && input.sequenceCount === 0 && input.unscreenedNoteCount === 0 && input.aclidHomologyStatus !== 'IN_PROGRESS';
+}
+
+/**
+ * The Homology headline, the one rule behind the card and the acceptance record: Not screened with
+ * no run, Nothing to screen, In progress while Aclid is still screening a run that otherwise reads
+ * unavailable, and the run's own status otherwise.
+ */
+export function homologyHeadline(input: HomologyHeadlineInput | null): { status: BiosecurityScreeningStatus; statusText: string } {
+  if (!input) return { status: 'UNAVAILABLE', statusText: NOT_SCREENED_TEXT };
+  if (foundNothingToScreen(input)) return { status: 'UNAVAILABLE', statusText: NOTHING_TO_SCREEN_TEXT };
+  const status: BiosecurityScreeningStatus = input.status === 'UNAVAILABLE' && input.aclidHomologyStatus === 'IN_PROGRESS' ? 'IN_PROGRESS' : input.status;
+  return { status, statusText: HOMOLOGY_TEXT[status] };
+}
+
+/** A completed run that found no DNA to screen, and whose Aclid leg is not still running. */
 export function isNothingToScreen(run: ScreeningRunCard | null | undefined): boolean {
-  return (
-    !!run &&
-    run.status === 'UNAVAILABLE' &&
-    run.sequenceCount === 0 &&
-    (run.unscreenedNotes ?? []).length === 0 &&
-    run.aclid?.homologyStatus !== 'IN_PROGRESS'
-  );
+  return !!run && foundNothingToScreen(headlineInputOf(run));
 }
 
 /**
@@ -207,13 +244,10 @@ export function paneNothingToScreen(
 
 /** The Homology card for a run: the count, Aclid's regulatory status and findings, SecureDNA's verdict. */
 export function homologyCardView(run: ScreeningRunCard | null): ScreeningCardView {
-  if (!run) return { status: 'UNAVAILABLE', statusText: NOT_SCREENED_TEXT, lines: [] };
+  const { status, statusText } = homologyHeadline(run && headlineInputOf(run));
+  if (!run) return { status, statusText, lines: [] };
+  if (statusText === NOTHING_TO_SCREEN_TEXT) return { status, statusText, lines: run.detail ? [run.detail] : [] };
   const notes = run.unscreenedNotes ?? [];
-  if (isNothingToScreen(run)) {
-    return { status: 'UNAVAILABLE', statusText: NOTHING_TO_SCREEN_TEXT, lines: run.detail ? [run.detail] : [] };
-  }
-  const status: BiosecurityScreeningStatus =
-    run.status === 'UNAVAILABLE' && run.aclid?.homologyStatus === 'IN_PROGRESS' ? 'IN_PROGRESS' : run.status;
 
   const lines: string[] = [];
   if ((status === 'PASSED' || status === 'FAILED') && run.sequenceCount > 0) {
@@ -230,7 +264,7 @@ export function homologyCardView(run: ScreeningRunCard | null): ScreeningCardVie
   if (run.secureDna) lines.push(`SecureDNA: ${biosecurityStatusLabel(run.secureDna.status)}`);
   if (status !== 'PASSED' && run.detail) lines.push(run.detail);
   lines.push(...notes);
-  return { status, statusText: HOMOLOGY_TEXT[status], lines };
+  return { status, statusText, lines };
 }
 
 const CUSTOMER_VIEW: Record<CustomerScreeningStatus, { tone: BiosecurityScreeningStatus; text: string }> = {
@@ -243,7 +277,7 @@ const CUSTOMER_VIEW: Record<CustomerScreeningStatus, { tone: BiosecurityScreenin
   UNAVAILABLE: { tone: 'UNAVAILABLE', text: 'Unavailable' }
 };
 
-const NOT_AVAILABLE_LINE = 'Customer screening is not enabled for this Aclid account. It does not block acceptance.';
+const NOT_AVAILABLE_LINE = 'Customer screening is not enabled for this Aclid account.';
 const NOT_RUN_LINE = 'This run has no Aclid screen to attach it to.';
 /** A run written before the customer leg existed, or by a path that never runs it, has no leg at all. */
 const NO_LEG_TEXT = 'Not part of this run';
@@ -251,7 +285,26 @@ const NO_LEG_LINE = 'Customer screening was not part of this run.';
 const CHECK_STATES: Record<string, string> = { confirmed: 'Confirmed', could_not_confirm: 'Could not confirm', issue: 'Issue', not_run: 'Not run' };
 const CHECK_GROUPS: Record<string, string> = { person: 'Person', institution: 'Institution' };
 
-/** The Customer card for a run: Aclid's verdict, then each person and institution check. */
+/** The verdict and each person and institution check of a customer result, then its detail when it did not pass. */
+function customerResultLines(leg: { status: CustomerScreeningStatus; verdict: string | null; checks: unknown; detail: string | null }): string[] {
+  const lines: string[] = [];
+  if (leg.verdict) lines.push(`Verdict: ${leg.verdict.replace(/_/g, ' ')}`);
+  if (Array.isArray(leg.checks)) {
+    for (const c of leg.checks) {
+      if (!isObject(c)) continue;
+      const finding = str(c.finding);
+      if (!finding) continue;
+      const group = str(c.group);
+      const state = str(c.state);
+      const label = [group && (CHECK_GROUPS[group] ?? group), state && (CHECK_STATES[state] ?? state)].filter(Boolean).join(' · ');
+      lines.push(label ? `${label}: ${finding}` : finding);
+    }
+  }
+  if (leg.detail && leg.status !== 'PASSED') lines.push(leg.detail);
+  return lines;
+}
+
+/** The Customer section of a run written before KYC moved to its own check: Aclid's verdict, then each check. */
 export function customerCardView(run: ScreeningRunCard | null): ScreeningCardView {
   if (!run) return { status: 'UNAVAILABLE', statusText: NOT_SCREENED_TEXT, lines: [] };
   const leg = run.customer;
@@ -260,48 +313,85 @@ export function customerCardView(run: ScreeningRunCard | null): ScreeningCardVie
   const lines: string[] = [];
   if (leg.status === 'NOT_AVAILABLE') lines.push(NOT_AVAILABLE_LINE);
   else if (leg.status === 'NOT_RUN') lines.push(NOT_RUN_LINE);
-  else {
-    if (leg.verdict) lines.push(`Verdict: ${leg.verdict.replace(/_/g, ' ')}`);
-    if (Array.isArray(leg.checks)) {
-      for (const c of leg.checks) {
-        if (!isObject(c)) continue;
-        const finding = str(c.finding);
-        if (!finding) continue;
-        const group = str(c.group);
-        const state = str(c.state);
-        const label = [group && (CHECK_GROUPS[group] ?? group), state && (CHECK_STATES[state] ?? state)].filter(Boolean).join(' · ');
-        lines.push(label ? `${label}: ${finding}` : finding);
-      }
-    }
-    if (leg.detail && leg.status !== 'PASSED') lines.push(leg.detail);
-  }
+  else lines.push(...customerResultLines(leg));
   return { status: tone, statusText: text, lines };
+}
+
+const KYC_NOT_RUN_LINE = 'KYC has not been run for this customer.';
+const KYC_NOT_AVAILABLE_LINE = "KYC is not enabled on the lab's Aclid account.";
+const KYC_DETAILS_CHANGED_LINE = "The customer's name, institute or email changed after this KYC. Run KYC again.";
+const KYC_EXPIRED_LINE = 'This KYC is more than 12 months old. Run KYC again.';
+
+/** What a lapsed KYC reads, in the card's words; null for any other state. One rule for the card and the acceptance record. */
+function kycLapse(state: JobKycState | null | undefined): { text: string; line: string } | null {
+  if (state === 'DETAILS_CHANGED') return { text: 'Details changed', line: KYC_DETAILS_CHANGED_LINE };
+  if (state === 'EXPIRED') return { text: 'Expired', line: KYC_EXPIRED_LINE };
+  return null;
+}
+
+export const KYC_CHECKING_TEXT = 'Checking KYC…';
+const KYC_COULD_NOT_LOAD_TEXT = 'Could not load';
+
+/**
+ * The `jobKyc` query's state, so a slow or failed read is never taken for a customer who was not checked, and
+ * `noEmail` when the loaded job has no customer email (the trimmed email is empty, as the server decides it).
+ */
+export interface KycQueryState {
+  loading?: boolean;
+  error?: unknown;
+  noEmail?: boolean;
+}
+
+/**
+ * The KYC card: the customer's check from `jobKyc`, and the job it was reused from when it was not run for this one.
+ * A failed query reads as the failure and a query still loading with nothing in hand reads "Checking KYC…"; neither
+ * reads "Not run", which would claim something about the customer that may be false. With no check, a job with no
+ * customer email shows the server's reason KYC cannot run; any other job reads the plain line, never the gate's
+ * "before accepting" sentence, which is wrong once the job is accepted.
+ */
+export function kycCardView(kyc: JobKyc | null, query: KycQueryState = {}): ScreeningCardView & { fromJob: { id: string; name: string } | null } {
+  if (query.error) return { status: 'UNAVAILABLE', statusText: KYC_COULD_NOT_LOAD_TEXT, lines: [formatGqlError(query.error, 'Could not load KYC.')], fromJob: null };
+  if (!kyc && query.loading) return { status: 'UNAVAILABLE', statusText: KYC_CHECKING_TEXT, lines: [], fromJob: null };
+  const check = kyc?.check;
+  if (!kyc || !check) return { status: 'UNAVAILABLE', statusText: 'Not run', lines: [query.noEmail && kyc?.message ? kyc.message : KYC_NOT_RUN_LINE], fromJob: null };
+  const fromJob = kyc.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null;
+  const ran = `Run ${formatSOWInstant(check.startedAt, 'datetime')}${check.triggeredBy ? ` by ${check.triggeredBy}` : ''}`;
+  const lapse = kycLapse(kyc.state);
+  if (lapse) return { status: 'UNAVAILABLE', statusText: lapse.text, lines: [ran, lapse.line], fromJob };
+  const { tone, text } = CUSTOMER_VIEW[check.status] ?? CUSTOMER_VIEW.UNAVAILABLE;
+  const lines = [ran, ...(check.status === 'NOT_AVAILABLE' ? [KYC_NOT_AVAILABLE_LINE] : customerResultLines(check))];
+  return { status: tone, statusText: text, lines, fromJob };
+}
+
+/** One line each for the freshness and acceptance-record reads that failed, so a missing part is never silent. */
+export function screeningQueryErrorLines(errors: { freshnessError?: unknown; acceptancesError?: unknown }): string[] {
+  const lines: string[] = [];
+  if (errors.freshnessError) lines.push(`Could not check whether screened values changed: ${formatGqlError(errors.freshnessError, 'request failed')}`);
+  if (errors.acceptancesError) lines.push(`Could not load the acceptance records: ${formatGqlError(errors.acceptancesError, 'request failed')}`);
+  return lines;
 }
 
 /**
  * The pane's glance statuses: the run's when there is one, the job's own fields otherwise. Once the
- * runs query has answered with none (`noRuns`), the job's old Homology and Customer rows are not a
- * result the gate accepts, so both read unavailable beside "Not screened".
+ * runs query has answered with none (`noRuns`), the job's old Homology row is not a result the gate
+ * accepts, so it reads unavailable beside "Not screened". KYC is the customer's, not the run's: it
+ * always comes from `jobKyc`.
  */
-export function screeningsFromRun(job: Parameters<typeof biosecurityFromJob>[0], run: ScreeningRunCard | null, noRuns = false): BiosecurityScreenings {
-  const fromJob = biosecurityFromJob(job);
-  if (!run) return noRuns ? { ...fromJob, HOMOLOGY: 'UNAVAILABLE', CUSTOMER: 'UNAVAILABLE' } : fromJob;
-  return { ...fromJob, HOMOLOGY: homologyCardView(run).status, CUSTOMER: customerCardView(run).status };
-}
-
-/**
- * The pane's status word. A needs-review customer leg takes the failed tone, so the rollup reads
- * "Failed"; when that leg is the only reason, the pane says "Needs review". A homology failure or
- * a customer leg that failed outright still reads "Failed".
- */
-export function paneStatusLabel(composite: BiosecurityScreeningStatus, run: ScreeningRunCard | null): string {
-  if (composite === 'FAILED' && run?.customer?.status === 'NEEDS_REVIEW' && homologyCardView(run).status !== 'FAILED') return 'Needs review';
-  return biosecurityStatusLabel(composite);
+export function screeningsFromRun(
+  job: Parameters<typeof biosecurityFromJob>[0],
+  run: ScreeningRunCard | null,
+  noRuns = false,
+  kyc: JobKyc | null = null,
+  kycQuery: KycQueryState = {}
+): BiosecurityScreenings {
+  const fromJob = { ...biosecurityFromJob(job), CUSTOMER: kycCardView(kyc, kycQuery).status };
+  if (!run) return noRuns ? { ...fromJob, HOMOLOGY: 'UNAVAILABLE' } : fromJob;
+  return { ...fromJob, HOMOLOGY: homologyCardView(run).status };
 }
 
 /** Which cards carry the Aclid mark: only a leg that has an Aclid result. */
-export function aclidResultLegs(run: ScreeningRunCard | null): { HOMOLOGY: boolean; CUSTOMER: boolean } {
-  return { HOMOLOGY: Boolean(run?.aclid?.screenId), CUSTOMER: Boolean(run?.customer?.requesterId) };
+export function aclidResultLegs(run: ScreeningRunCard | null, kyc: JobKyc | null = null): { HOMOLOGY: boolean; CUSTOMER: boolean } {
+  return { HOMOLOGY: Boolean(run?.aclid?.screenId), CUSTOMER: Boolean(kyc?.check?.requesterId) };
 }
 
 /**
@@ -331,16 +421,56 @@ export function homologyDetailsOpenable(batchId: string | null | undefined, noRu
 
 const STUCK_RUN_MS = 10 * 60 * 1000;
 
-export function screeningButtonLabel(runCount: number, busy: boolean): 'Screening…' | 'Run screening' | 'Rerun screening' {
-  if (busy) return 'Screening…';
-  return runCount === 0 ? 'Run screening' : 'Rerun screening';
+export function screenButtonLabel(busy: boolean): 'Screening…' | 'Screen' {
+  return busy ? 'Screening…' : 'Screen';
 }
 
-/** Refresh re-reads Aclid's customer verdict and screen; worth offering only while one of them is still open. */
-export function showRefreshResults(run: ScreeningRunCard | null): boolean {
-  if (!run) return false;
-  const customer = run.customer?.status;
-  return customer === 'IN_PROGRESS' || customer === 'NEEDS_REVIEW' || run.aclid?.homologyStatus === 'IN_PROGRESS';
+export function kycButtonLabel(busy: boolean): 'Running KYC…' | 'KYC' {
+  return busy ? 'Running KYC…' : 'KYC';
+}
+
+/**
+ * The pane's status, color and line, from the Screen half alone (15a): a KYC block never shows here,
+ * and nothing in it reads `run.customer`. The gate's Screen half (`screenState`) decides "Nothing to
+ * screen"; with no runs the pane says Not screened.
+ */
+export function screenPaneView(args: {
+  run: ScreeningRunCard | null;
+  noRuns: boolean;
+  acceptance: JobAcceptanceScreening | null;
+  homologyStatus: BiosecurityScreeningStatus;
+  homologyNote: string | null;
+}): { status: string; color: ChipStatusColor; description: string | null } {
+  const { run, noRuns, acceptance, homologyStatus, homologyNote } = args;
+  const screenState = acceptance?.screenState;
+  const screenMessage = acceptance?.screenMessage ?? null;
+  if (noRuns) {
+    return {
+      status: NOT_SCREENED_TEXT,
+      color: 'default',
+      description: screenState === 'NOT_RUN' && screenMessage ? screenMessage : 'No screening on record.'
+    };
+  }
+  const nothing = homologyStatus === 'UNAVAILABLE' && paneNothingToScreen(run, screenState);
+  return {
+    status: nothing ? NOTHING_TO_SCREEN_TEXT : biosecurityStatusLabel(homologyStatus),
+    color: biosecurityStatusColor(homologyStatus),
+    description: screenMessage ?? homologyNote ?? null
+  };
+}
+
+/** The always-visible warning that a screened value changed after the newest screen, or null. */
+export function screeningFreshnessWarning(freshness: JobScreeningFreshness | null): string | null {
+  if (!freshness?.changedSinceLastScreen) return null;
+  const on = freshness.lastScreenedAt ? ` on ${formatSOWInstant(freshness.lastScreenedAt, 'datetime')}` : '';
+  return `Screened values changed since the last screen${on}. Press Screen to screen them.`;
+}
+
+/** Refresh re-reads Aclid's KYC verdict and screen; worth offering only while one of them is still open. */
+export function showRefreshResults(run: ScreeningRunCard | null, kyc: JobKyc | null = null): boolean {
+  if (run?.aclid?.homologyStatus === 'IN_PROGRESS') return true;
+  const check = kyc?.check;
+  return Boolean(check?.requesterId) && (check?.status === 'IN_PROGRESS' || check?.status === 'NEEDS_REVIEW');
 }
 
 /**
@@ -378,14 +508,46 @@ export const OVERRIDE_SCREENING_LABEL = 'Override screening and accept anyway';
 
 /**
  * Whether the Review modal offers the screening override: only once the gate has answered that it
- * blocks, and only to jobs:view-all; the server lets every Administrator override.
+ * blocks, and only to an Administrator (`canOverride`); the server refuses a Technician (A4).
  */
 export function screeningOverrideOffered(args: {
   data: JobAcceptanceScreening | null | undefined;
   loading: boolean;
-  canScreen: boolean;
+  canOverride: boolean;
 }): boolean {
-  const { data, loading, canScreen } = args;
-  if (!canScreen || loading || !data) return false;
+  const { data, loading, canOverride } = args;
+  if (!canOverride || loading || !data) return false;
   return data.state !== 'CLEAR' && data.state !== 'NOT_REQUIRED';
+}
+
+export interface AcceptanceRecordView {
+  id: string;
+  accepted: string;
+  /** The gate message an override passed; null for a plain acceptance. */
+  overrideMessage: string | null;
+  homology: string;
+  kyc: string;
+  kycFromJob: { id: string; name: string } | null;
+  /** Who the KYC covered: name, institute, email. */
+  kycCovered: string | null;
+}
+
+/** One acceptance record in plain words: when and by whom, and the Screen and KYC it was accepted on. */
+export function acceptanceRecordView(record: ScreeningAcceptance): AcceptanceRecordView {
+  const when = (value: string | null | undefined): string => formatSOWInstant(value, 'datetime');
+  const { screen, kyc } = record;
+  // The frozen Screen half carries every input the card's headline reads, so it reads the same word.
+  const homology = screen
+    ? `Homology: ${homologyHeadline(screen).statusText} · screened ${when(screen.completedAt ?? screen.startedAt)}${screen.triggeredBy ? ` by ${screen.triggeredBy}` : ''}`
+    : 'Homology: no screen on record';
+  return {
+    id: record.id,
+    accepted: `Accepted ${when(record.acceptedAt)} by ${record.acceptedByName}${record.overridden ? ' · screening override' : ''}`,
+    overrideMessage: record.overridden ? record.gateMessage : null,
+    homology,
+    // A check the gate read as lapsed says so, as the card does, whatever status it once had.
+    kyc: kyc ? `KYC: ${kycLapse(kyc.state)?.text ?? (CUSTOMER_VIEW[kyc.status] ?? CUSTOMER_VIEW.UNAVAILABLE).text} ${when(kyc.completedAt ?? kyc.startedAt)}` : 'KYC: none on record',
+    kycFromJob: kyc?.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null,
+    kycCovered: kyc ? [kyc.name, kyc.company, kyc.email].filter(Boolean).join(', ') || null : null
+  };
 }

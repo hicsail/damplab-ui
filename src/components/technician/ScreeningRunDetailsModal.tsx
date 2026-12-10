@@ -7,7 +7,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import type { ScreeningBatch } from '../../securedna/types';
 import { ScreeningBatchDetailsContent } from '../ScreeningBatchDetailsModal';
 import { biosecurityStatusLabel } from './biosecurityStatus';
-import type { ScreeningRunDetail } from './screeningRunTypes';
+import type { ScreeningRunDetail, ScreeningRunSequenceText } from './screeningRunTypes';
 import {
   aclidFindingRows, customerCardView, DETAILS_NOT_AVAILABLE_TEXT, type FindingRow, materialRows, regulatoryLabel, screeningRunOptionLabel, screeningRunSecondary,
   secureDnaHitCounts, sequenceMatchGroup
@@ -55,10 +55,12 @@ interface ContentProps {
   /** The run's SecureDNA batch, when it has one and it has loaded. */
   batch: ScreeningBatch | null;
   batchLoading?: boolean;
+  /** The screened text of each sequence, fetched when the run is opened; none for a run from before it was kept. */
+  sequenceTexts?: ScreeningRunSequenceText[];
 }
 
 /** One screening run: the sequences, Aclid's report, SecureDNA's batch, the raw JSON. */
-export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading = false }: ContentProps): React.JSX.Element {
+export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading = false, sequenceTexts = [] }: ContentProps): React.JSX.Element {
   // Only ever show the batch that belongs to this run (a stale one from a previously opened run is ignored).
   const batch = batchProp && run.secureDna?.batchId && batchProp.id === run.secureDna.batchId ? batchProp : null;
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -68,7 +70,8 @@ export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading
   const hasDetails = !!aclid?.details && typeof aclid.details === 'object';
   const findings = aclidFindingRows(aclid?.findings);
   const materials = materialRows(aclid?.materialSummary);
-  const customer = customerCardView(run);
+  const customer = run.customer ? customerCardView(run) : null;
+  const textByName = new Map(sequenceTexts.map((t) => [t.name, t.sequence]));
 
   return (
     <Stack spacing={2}>
@@ -88,6 +91,7 @@ export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading
 
       <Box>
         <Typography variant="h6">Sequences</Typography>
+        {run.sequenceTextNote && <Alert severity="info" sx={{ mb: 1 }}>{run.sequenceTextNote}</Alert>}
         <TableContainer component={Paper} variant="outlined">
           <Table size="small">
             <TableHead>
@@ -103,6 +107,7 @@ export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading
               {run.sequences.map((sequence) => {
                 const group = hasDetails ? sequenceMatchGroup(aclid!.details, sequence.name) : null;
                 const open = openRow === sequence.name;
+                const text = textByName.get(sequence.name);
                 return (
                   <Fragment key={sequence.name}>
                     <TableRow>
@@ -116,6 +121,20 @@ export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading
                       <TableCell>{!sequence.aclidEligible ? 'Too short for Aclid' : group ? regulatoryLabel(group.regulatoryStatus) : '—'}</TableCell>
                       <TableCell align="right">{hits.has(sequence.name) ? hits.get(sequence.name) : '—'}</TableCell>
                     </TableRow>
+                    {text !== undefined && (
+                      <TableRow>
+                        <TableCell colSpan={5} sx={{ py: 0 }}>
+                          <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}>
+                            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                              <Typography variant="body2">Sequence text</Typography>
+                            </AccordionSummary>
+                            <AccordionDetails>
+                              <Box component="pre" sx={{ m: 0, fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{text}</Box>
+                            </AccordionDetails>
+                          </Accordion>
+                        </TableCell>
+                      </TableRow>
+                    )}
                     <TableRow>
                       <TableCell colSpan={5} sx={{ py: 0, borderBottom: open ? undefined : 'none' }}>
                         <Collapse in={open}>
@@ -257,16 +276,18 @@ export function ScreeningRunDetailsContent({ run, batch: batchProp, batchLoading
         )}
       </Box>
 
-      <Box>
-        <Typography variant="h6">Customer</Typography>
-        <Stack spacing={0.5}>
-          <Typography variant="body2">{customer.statusText}</Typography>
-          {customer.lines.map((line) => (
-            <Typography key={line} variant="body2" color="text.secondary">{line}</Typography>
-          ))}
-          {run.customer?.decisionStatus && <Typography variant="body2">Decision: {run.customer.decisionStatus}</Typography>}
-        </Stack>
-      </Box>
+      {run.customer && customer && (
+        <Box>
+          <Typography variant="h6">Customer</Typography>
+          <Stack spacing={0.5}>
+            <Typography variant="body2">{customer.statusText}</Typography>
+            {customer.lines.map((line) => (
+              <Typography key={line} variant="body2" color="text.secondary">{line}</Typography>
+            ))}
+            {run.customer.decisionStatus && <Typography variant="body2">Decision: {run.customer.decisionStatus}</Typography>}
+          </Stack>
+        </Box>
+      )}
     </Stack>
   );
 }
@@ -279,7 +300,7 @@ interface ModalProps extends Omit<ContentProps, 'run'> {
   onClose: () => void;
 }
 
-export default function ScreeningRunDetailsModal({ open, run, loading = false, error, batch, batchLoading, onClose }: ModalProps): React.JSX.Element {
+export default function ScreeningRunDetailsModal({ open, run, loading = false, error, batch, batchLoading, sequenceTexts, onClose }: ModalProps): React.JSX.Element {
   return (
     <Modal open={open} onClose={onClose}>
       <Box
@@ -296,7 +317,7 @@ export default function ScreeningRunDetailsModal({ open, run, loading = false, e
         ) : !run ? (
           <Typography color="text.secondary">No screening run found.</Typography>
         ) : (
-          <ScreeningRunDetailsContent run={run} batch={batch} batchLoading={batchLoading} />
+          <ScreeningRunDetailsContent run={run} batch={batch} batchLoading={batchLoading} sequenceTexts={sequenceTexts} />
         )}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
           <Button variant="outlined" onClick={onClose}>Close</Button>
