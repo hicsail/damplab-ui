@@ -403,7 +403,8 @@ export default function TechnicianView() {
     fetchPolicy: "network-only",
   });
   const freshnessWarning = screeningFreshnessWarning(freshnessData?.jobScreeningFreshness ?? null);
-  const kycQuery = { loading: kycLoading, error: kycError };
+  // No email decided as the server's kycCustomerEmail does, from the loaded job: the jobEmail state reads "" until it loads.
+  const kycQuery = { loading: kycLoading, error: kycError, noEmail: !!jobData && !(jobData.email ?? "").trim() };
   const queryErrorLines = screeningQueryErrorLines({ freshnessError, acceptancesError: acceptanceRecordsError });
   const [loadScreeningRun, { data: screeningRunData, loading: screeningRunLoading, error: screeningRunError }] =
     useLazyQuery<{ screeningRun: ScreeningRunDetail | null }>(GET_SCREENING_RUN, { fetchPolicy: "network-only" });

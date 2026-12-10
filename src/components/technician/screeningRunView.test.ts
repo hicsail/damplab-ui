@@ -207,14 +207,26 @@ describe('customerCardView (behaviour 15)', () => {
 });
 
 describe('kycCardView (biosecurity-evaluate-and-tweak behaviour 13)', () => {
+  // The sentences `jobKyc` really sends for NONE, copied from damplab-backend/src/job/job-kyc.util.ts
+  // (KYC_MESSAGES.NONE and KYC_NO_EMAIL_MESSAGE). The server sends a message with every NONE answer.
+  const SERVER_NONE_MESSAGE = 'KYC has not been run for this customer. Run KYC before accepting this job.';
+  const SERVER_NO_EMAIL_MESSAGE = 'This job has no customer email, so KYC cannot run. An Administrator can override screening to accept this job.';
+  const none = (message: string | null): JobKyc => ({ state: 'NONE', message, check: null, fromJobId: null, fromJobName: null });
+
   it('no KYC reads Not run', () => {
     expect(kycCardView(null)).toEqual({ status: 'UNAVAILABLE', statusText: 'Not run', lines: ['KYC has not been run for this customer.'], fromJob: null });
     expect(kycCardView({ state: 'NONE', message: 'm', check: null, fromJobId: null, fromJobName: null }).statusText).toBe('Not run');
   });
-  it('says why KYC cannot run when the server gave a reason, and the plain line otherwise (F51)', () => {
-    const noEmail = 'This job has no customer email, so KYC cannot run.';
-    expect(kycCardView({ state: 'NONE', message: noEmail, check: null, fromJobId: null, fromJobName: null })).toMatchObject({ status: 'UNAVAILABLE', statusText: 'Not run', lines: [noEmail] });
-    expect(kycCardView({ state: 'NONE', message: null, check: null, fromJobId: null, fromJobName: null }).lines).toEqual(['KYC has not been run for this customer.']);
+  it('a job with no customer email says why KYC cannot run, in the server\'s words (F51)', () => {
+    expect(kycCardView(none(SERVER_NO_EMAIL_MESSAGE), { noEmail: true })).toEqual({ status: 'UNAVAILABLE', statusText: 'Not run', lines: [SERVER_NO_EMAIL_MESSAGE], fromJob: null });
+  });
+  it('a job with an email that was never checked reads the card\'s line, not the gate\'s "before accepting" sentence (F52)', () => {
+    for (const query of [{}, { noEmail: false }]) {
+      expect(kycCardView(none(SERVER_NONE_MESSAGE), query)).toEqual({ status: 'UNAVAILABLE', statusText: 'Not run', lines: ['KYC has not been run for this customer.'], fromJob: null });
+    }
+  });
+  it('defensive fallback, never sent by the server: no email but no message still reads the plain line', () => {
+    expect(kycCardView(none(null), { noEmail: true }).lines).toEqual(['KYC has not been run for this customer.']);
   });
   it('a current pass shows its status, date and who ran it', () => {
     expect(kycCardView(kycOf())).toMatchObject({ status: 'PASSED', statusText: 'Passed', lines: [ran, 'Verdict: no issues found'] });

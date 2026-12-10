@@ -48,6 +48,12 @@ describe('staff job page (behaviours 2, 3)', () => {
     expect(technicianView).toContain('showRefreshResults(newestRun, kyc)');
   });
 
+  it('the KYC card is told the job has no email the way the server decides it: the loaded job\'s trimmed email is empty (F52)', () => {
+    // From jobData, not the jobEmail state, which reads "" until the job loads.
+    expect(technicianView).toMatch(/const kycQuery = \{[^}]*noEmail: !!jobData && !\(jobData\.email \?\? ""\)\.trim\(\)/);
+    expect(technicianView).not.toMatch(/noEmail:[^,}]*jobEmail/);
+  });
+
   it('Screen and KYC sit side by side, and the changed-values warning is in the always-visible pane (behaviours 1, 8)', () => {
     expect(technicianView).toContain('screenButtonLabel(homologyBusy)');
     expect(technicianView).toContain('kycButtonLabel(runningKyc)');

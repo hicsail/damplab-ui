@@ -332,22 +332,28 @@ function kycLapse(state: JobKycState | null | undefined): { text: string; line: 
 export const KYC_CHECKING_TEXT = 'Checking KYC…';
 const KYC_COULD_NOT_LOAD_TEXT = 'Could not load';
 
-/** The `jobKyc` query's state, so a slow or failed read is never taken for a customer who was not checked. */
+/**
+ * The `jobKyc` query's state, so a slow or failed read is never taken for a customer who was not checked, and
+ * `noEmail` when the loaded job has no customer email (the trimmed email is empty, as the server decides it).
+ */
 export interface KycQueryState {
   loading?: boolean;
   error?: unknown;
+  noEmail?: boolean;
 }
 
 /**
  * The KYC card: the customer's check from `jobKyc`, and the job it was reused from when it was not run for this one.
  * A failed query reads as the failure and a query still loading with nothing in hand reads "Checking KYC…"; neither
- * reads "Not run", which would claim something about the customer that may be false.
+ * reads "Not run", which would claim something about the customer that may be false. With no check, a job with no
+ * customer email shows the server's reason KYC cannot run; any other job reads the plain line, never the gate's
+ * "before accepting" sentence, which is wrong once the job is accepted.
  */
 export function kycCardView(kyc: JobKyc | null, query: KycQueryState = {}): ScreeningCardView & { fromJob: { id: string; name: string } | null } {
   if (query.error) return { status: 'UNAVAILABLE', statusText: KYC_COULD_NOT_LOAD_TEXT, lines: [formatGqlError(query.error, 'Could not load KYC.')], fromJob: null };
   if (!kyc && query.loading) return { status: 'UNAVAILABLE', statusText: KYC_CHECKING_TEXT, lines: [], fromJob: null };
   const check = kyc?.check;
-  if (!kyc || !check) return { status: 'UNAVAILABLE', statusText: 'Not run', lines: [kyc?.message || KYC_NOT_RUN_LINE], fromJob: null };
+  if (!kyc || !check) return { status: 'UNAVAILABLE', statusText: 'Not run', lines: [query.noEmail && kyc?.message ? kyc.message : KYC_NOT_RUN_LINE], fromJob: null };
   const fromJob = kyc.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null;
   const ran = `Run ${formatSOWInstant(check.startedAt, 'datetime')}${check.triggeredBy ? ` by ${check.triggeredBy}` : ''}`;
   const lapse = kycLapse(kyc.state);
