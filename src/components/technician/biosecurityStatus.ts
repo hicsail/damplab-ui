@@ -130,8 +130,9 @@ export interface HomologyScreeningResult {
 /**
  * The server's four `HomologyScreeningStatus` values are the card's four
  * statuses by construction, so this is a validation rather than a translation:
- * anything unrecognised — including a job submitted before screening existed,
- * which carries no `homologyScreening` at all — reads as unavailable.
+ * anything unrecognised — including a job nobody has pressed Screen on, or one
+ * submitted before screening existed, which carries no `homologyScreening` at
+ * all — reads as unavailable.
  */
 export function homologyStatusFrom(result?: HomologyScreeningResult | null): BiosecurityScreeningStatus {
   const status = result?.status;

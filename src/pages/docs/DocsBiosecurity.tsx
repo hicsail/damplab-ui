@@ -79,7 +79,7 @@ const grid = (cols: { sm?: number; md?: number; lg?: number }) => ({
 const PIPELINE = [
   { label: "Job submitted", caption: "workflow with DNA sequences in its forms" },
   { label: "Seqs extracted", caption: "from the fields of operations that use them" },
-  { label: "Homology screen", caption: "Aclid, with SecureDNA as backup" },
+  { label: "Homology screen", caption: "started by lab staff; Aclid, with SecureDNA as backup" },
   { label: "Customer verification", caption: "Aclid's hosted flow, linked to the screen" },
   { label: "Staff review", caption: "results on the job page decide next steps" },
 ];
