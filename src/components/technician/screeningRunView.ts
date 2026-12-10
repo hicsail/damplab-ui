@@ -1,4 +1,5 @@
 import { formatSOWInstant } from '../../utils/sowDateUtils';
+import { formatGqlError } from '../../utils/gqlError';
 import {
   biosecurityFromJob,
   biosecurityStatusColor,
@@ -9,7 +10,7 @@ import {
 } from './biosecurityStatus';
 import { ACLID_FRAMEWORK_LABELS, ACLID_REASON_CODES } from './aclidReasonCodes';
 import type { ChipStatusColor } from '../../utils/technicianProcessStatus';
-import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKyc, JobScreeningFreshness, ScreeningAcceptance, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
+import type { CustomerScreeningStatus, JobAcceptanceScreening, JobKycState, JobKyc, JobScreeningFreshness, ScreeningAcceptance, ScreeningRunCard, ScreeningRunSummary } from './screeningRunTypes';
 import type { ScreeningBatch } from '../../securedna/types';
 
 export const NO_SCREENINGS_TEXT = 'No screenings recorded yet';
@@ -321,17 +322,47 @@ const KYC_NOT_AVAILABLE_LINE = "KYC is not enabled on the lab's Aclid account.";
 const KYC_DETAILS_CHANGED_LINE = "The customer's name, institute or email changed after this KYC. Run KYC again.";
 const KYC_EXPIRED_LINE = 'This KYC is more than 12 months old. Run KYC again.';
 
-/** The KYC card: the customer's check from `jobKyc`, and the job it was reused from when it was not run for this one. */
-export function kycCardView(kyc: JobKyc | null): ScreeningCardView & { fromJob: { id: string; name: string } | null } {
+/** What a lapsed KYC reads, in the card's words; null for any other state. One rule for the card and the acceptance record. */
+function kycLapse(state: JobKycState | null | undefined): { text: string; line: string } | null {
+  if (state === 'DETAILS_CHANGED') return { text: 'Details changed', line: KYC_DETAILS_CHANGED_LINE };
+  if (state === 'EXPIRED') return { text: 'Expired', line: KYC_EXPIRED_LINE };
+  return null;
+}
+
+export const KYC_CHECKING_TEXT = 'Checking KYC…';
+const KYC_COULD_NOT_LOAD_TEXT = 'Could not load';
+
+/** The `jobKyc` query's state, so a slow or failed read is never taken for a customer who was not checked. */
+export interface KycQueryState {
+  loading?: boolean;
+  error?: unknown;
+}
+
+/**
+ * The KYC card: the customer's check from `jobKyc`, and the job it was reused from when it was not run for this one.
+ * A failed query reads as the failure and a query still loading with nothing in hand reads "Checking KYC…"; neither
+ * reads "Not run", which would claim something about the customer that may be false.
+ */
+export function kycCardView(kyc: JobKyc | null, query: KycQueryState = {}): ScreeningCardView & { fromJob: { id: string; name: string } | null } {
+  if (query.error) return { status: 'UNAVAILABLE', statusText: KYC_COULD_NOT_LOAD_TEXT, lines: [formatGqlError(query.error, 'Could not load KYC.')], fromJob: null };
+  if (!kyc && query.loading) return { status: 'UNAVAILABLE', statusText: KYC_CHECKING_TEXT, lines: [], fromJob: null };
   const check = kyc?.check;
   if (!kyc || !check) return { status: 'UNAVAILABLE', statusText: 'Not run', lines: [KYC_NOT_RUN_LINE], fromJob: null };
   const fromJob = kyc.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null;
   const ran = `Run ${formatSOWInstant(check.startedAt, 'datetime')}${check.triggeredBy ? ` by ${check.triggeredBy}` : ''}`;
-  if (kyc.state === 'DETAILS_CHANGED') return { status: 'UNAVAILABLE', statusText: 'Details changed', lines: [ran, KYC_DETAILS_CHANGED_LINE], fromJob };
-  if (kyc.state === 'EXPIRED') return { status: 'UNAVAILABLE', statusText: 'Expired', lines: [ran, KYC_EXPIRED_LINE], fromJob };
+  const lapse = kycLapse(kyc.state);
+  if (lapse) return { status: 'UNAVAILABLE', statusText: lapse.text, lines: [ran, lapse.line], fromJob };
   const { tone, text } = CUSTOMER_VIEW[check.status] ?? CUSTOMER_VIEW.UNAVAILABLE;
   const lines = [ran, ...(check.status === 'NOT_AVAILABLE' ? [KYC_NOT_AVAILABLE_LINE] : customerResultLines(check))];
   return { status: tone, statusText: text, lines, fromJob };
+}
+
+/** One line each for the freshness and acceptance-record reads that failed, so a missing part is never silent. */
+export function screeningQueryErrorLines(errors: { freshnessError?: unknown; acceptancesError?: unknown }): string[] {
+  const lines: string[] = [];
+  if (errors.freshnessError) lines.push(`Could not check whether screened values changed: ${formatGqlError(errors.freshnessError, 'request failed')}`);
+  if (errors.acceptancesError) lines.push(`Could not load the acceptance records: ${formatGqlError(errors.acceptancesError, 'request failed')}`);
+  return lines;
 }
 
 /**
@@ -344,9 +375,10 @@ export function screeningsFromRun(
   job: Parameters<typeof biosecurityFromJob>[0],
   run: ScreeningRunCard | null,
   noRuns = false,
-  kyc: JobKyc | null = null
+  kyc: JobKyc | null = null,
+  kycQuery: KycQueryState = {}
 ): BiosecurityScreenings {
-  const fromJob = { ...biosecurityFromJob(job), CUSTOMER: kycCardView(kyc).status };
+  const fromJob = { ...biosecurityFromJob(job), CUSTOMER: kycCardView(kyc, kycQuery).status };
   if (!run) return noRuns ? { ...fromJob, HOMOLOGY: 'UNAVAILABLE' } : fromJob;
   return { ...fromJob, HOMOLOGY: homologyCardView(run).status };
 }
@@ -507,7 +539,8 @@ export function acceptanceRecordView(record: ScreeningAcceptance): AcceptanceRec
     accepted: `Accepted ${when(record.acceptedAt)} by ${record.acceptedByName}${record.overridden ? ' · screening override' : ''}`,
     overrideMessage: record.overridden ? record.gateMessage : null,
     homology,
-    kyc: kyc ? `KYC: ${(CUSTOMER_VIEW[kyc.status] ?? CUSTOMER_VIEW.UNAVAILABLE).text} ${when(kyc.completedAt ?? kyc.startedAt)}` : 'KYC: none on record',
+    // A check the gate read as lapsed says so, as the card does, whatever status it once had.
+    kyc: kyc ? `KYC: ${kycLapse(kyc.state)?.text ?? (CUSTOMER_VIEW[kyc.status] ?? CUSTOMER_VIEW.UNAVAILABLE).text} ${when(kyc.completedAt ?? kyc.startedAt)}` : 'KYC: none on record',
     kycFromJob: kyc?.fromJobId ? { id: kyc.fromJobId, name: kyc.fromJobName ?? 'another job' } : null,
     kycCovered: kyc ? [kyc.name, kyc.company, kyc.email].filter(Boolean).join(', ') || null : null
   };

@@ -6,64 +6,11 @@ import {
   biosecurityFromJob,
   biosecurityStatusColor,
   biosecurityStatusLabel,
-  compositeBiosecurityStatus,
   homologyBackupSentence,
   homologyDetail,
   homologyStatusFrom,
-  staffHomologyNote,
-  type BiosecurityScreeningStatus,
-  type BiosecurityScreenings
+  staffHomologyNote
 } from './biosecurityStatus';
-
-const all = (status: BiosecurityScreeningStatus): BiosecurityScreenings => ({
-  HOMOLOGY: status,
-  CUSTOMER: status,
-  METADATA: status,
-  WATERMARKING: status,
-  FUNCTIONAL: status
-});
-
-describe('compositeBiosecurityStatus', () => {
-  it('rolls up to passed when every screening that reported passed', () => {
-    expect(compositeBiosecurityStatus(all('PASSED'))).toBe('PASSED');
-  });
-
-  it('lets a single failure dominate everything else', () => {
-    expect(compositeBiosecurityStatus({ ...all('PASSED'), HOMOLOGY: 'FAILED' })).toBe('FAILED');
-    expect(compositeBiosecurityStatus({ ...all('IN_PROGRESS'), CUSTOMER: 'FAILED' })).toBe('FAILED');
-  });
-
-  it('reports in progress over a screening that has already passed', () => {
-    expect(compositeBiosecurityStatus({ ...all('PASSED'), METADATA: 'IN_PROGRESS' })).toBe('IN_PROGRESS');
-  });
-
-  /**
-   * `UNAVAILABLE` means the screening could not run for this job, not that it is
-   * pending — so it neither drags the rollup down nor props it up. This is the
-   * one rule that changed when the card grew to five screenings: three of them
-   * are unavailable on every job today, and a card that read "Unavailable"
-   * while homology had passed and customer was running would be telling the
-   * technician nothing.
-   */
-  it('ignores an unavailable screening rather than suppressing a verdict', () => {
-    expect(compositeBiosecurityStatus({ ...all('UNAVAILABLE'), CUSTOMER: 'PASSED' })).toBe('PASSED');
-    expect(compositeBiosecurityStatus({ ...all('UNAVAILABLE'), CUSTOMER: 'FAILED' })).toBe('FAILED');
-  });
-
-  it('is unavailable only when nothing reported at all', () => {
-    expect(compositeBiosecurityStatus(all('UNAVAILABLE'))).toBe('UNAVAILABLE');
-    expect(compositeBiosecurityStatus({})).toBe('UNAVAILABLE');
-    expect(compositeBiosecurityStatus(null)).toBe('UNAVAILABLE');
-  });
-
-  it('treats a missing screening as unavailable', () => {
-    expect(compositeBiosecurityStatus({ HOMOLOGY: 'PASSED' })).toBe('PASSED');
-  });
-
-  it('is unavailable for the four screenings that have no implementation yet', () => {
-    expect(compositeBiosecurityStatus(PLACEHOLDER_BIOSECURITY)).toBe('UNAVAILABLE');
-  });
-});
 
 describe('biosecurityStatusColor / biosecurityStatusLabel', () => {
   it('renders an unavailable screening grey rather than green', () => {
@@ -165,29 +112,8 @@ describe('biosecurityFromJob', () => {
     expect(biosecurityFromJob({ aclidScreening: { customerStatus: 'FAILED' } }).CUSTOMER).toBe('UNAVAILABLE');
   });
 
-  it('rolls up to Unavailable when nothing ran, not In Progress', () => {
-    expect(compositeBiosecurityStatus(biosecurityFromJob(null))).toBe('UNAVAILABLE');
-  });
-
   it('covers every screening the card renders', () => {
     expect(Object.keys(biosecurityFromJob(null)).sort()).toEqual(BIOSECURITY_SCREENINGS.map((s) => s.key).sort());
-  });
-
-  it('rolls up to Failed when SecureDNA denied synthesis', () => {
-    expect(compositeBiosecurityStatus(biosecurityFromJob({ homologyScreening: { status: 'FAILED' } }))).toBe('FAILED');
-  });
-
-  /**
-   * The invariant the customer card broke while its query left
-   * `homologyScreening` unselected: a KYC pass must never let the card read
-   * Passed over a failed homology verdict. A false clear on a safety verdict,
-   * shown to the person whose sequence was flagged.
-   */
-  it('stays Failed when homology failed and the customer passed KYC', () => {
-    const screenings = { ...biosecurityFromJob({ homologyScreening: { status: 'FAILED' } }), CUSTOMER: 'PASSED' as const };
-    expect(screenings.HOMOLOGY).toBe('FAILED');
-    expect(screenings.CUSTOMER).toBe('PASSED');
-    expect(compositeBiosecurityStatus(screenings)).toBe('FAILED');
   });
 });
 
@@ -310,4 +236,3 @@ describe('staffHomologyNote', () => {
     expect(result.note).toBe('1 sequence cleared by Aclid · Aclid regulatory status: not controlled');
   });
 });
-

@@ -44,7 +44,7 @@ describe('staff job page (behaviours 2, 3)', () => {
   it('the KYC card reads jobKyc, fresh from the network, behind the same gate (behaviour 13)', () => {
     expect(technicianView).toMatch(/GET_JOB_KYC[\s\S]{0,200}skip: !id \|\| !showBiosecurity[\s\S]{0,80}fetchPolicy: ["']network-only["']/);
     expect(technicianView).toContain('refetchKyc()');
-    expect(technicianView).toContain('<ScreeningResults run={newestRun} kyc={kyc} />');
+    expect(technicianView).toContain('<ScreeningResults run={newestRun} kyc={kyc} kycQuery={kycQuery} />');
     expect(technicianView).toContain('showRefreshResults(newestRun, kyc)');
   });
 

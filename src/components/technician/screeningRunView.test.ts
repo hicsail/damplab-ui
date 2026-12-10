@@ -3,7 +3,7 @@ import { formatSOWInstant } from '../../utils/sowDateUtils';
 import type { JobKyc, KycCheck, ScreeningAcceptance, ScreeningAcceptanceScreen, ScreeningRunCard } from './screeningRunTypes';
 import {
   acceptanceRecordView, aclidFindingRows, customerCardView, kycCardView, DETAILS_NOT_AVAILABLE_TEXT, homologyCardView, isNothingToScreen, paneNothingToScreen, screeningsFromRun, materialRows, NO_SCREENINGS_TEXT, reasonCodeDescription, regulatoryLabel,
-  acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, staffHomologyNoteFromRun, screeningBusy, screenButtonLabel, kycButtonLabel, screenPaneView, screeningFreshnessWarning, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup
+  acceptanceGateView, OVERRIDE_SCREENING_LABEL, screeningOverrideOffered, aclidResultLegs, homologyDetailsOpenable, staffHomologyNoteFromRun, screeningBusy, screenButtonLabel, kycButtonLabel, screenPaneView, screeningFreshnessWarning, showRefreshResults, screeningRunIsLoading, screeningRunOptionLabel, screeningRunSecondary, secureDnaHitCounts, sequenceMatchGroup, screeningQueryErrorLines, KYC_CHECKING_TEXT
 } from './screeningRunView';
 import type { HomologyHeadlineInput } from './screeningRunView';
 
@@ -237,11 +237,39 @@ describe('kycCardView (biosecurity-evaluate-and-tweak behaviour 13)', () => {
   });
 });
 
+describe('kycCardView while loading or after a failure (F47)', () => {
+  it('reads "Checking KYC…" while the query has not answered, never "Not run"', () => {
+    expect(KYC_CHECKING_TEXT).toBe('Checking KYC…');
+    expect(kycCardView(null, { loading: true })).toEqual({ status: 'UNAVAILABLE', statusText: 'Checking KYC…', lines: [], fromJob: null });
+  });
+  it('a failure reads in the server\'s words, or "Could not load KYC." when it gave none', () => {
+    expect(kycCardView(null, { error: new Error('Missing permission: jobs:view-all') })).toMatchObject({ status: 'UNAVAILABLE', statusText: 'Could not load', lines: ['Missing permission: jobs:view-all'] });
+    expect(kycCardView(null, { error: {} }).lines).toEqual(['Could not load KYC.']);
+  });
+  it('an answer already in hand is still shown while a refetch loads; a failure outranks stale data', () => {
+    expect(kycCardView(kycOf(), { loading: true }).statusText).toBe('Passed');
+    expect(kycCardView(kycOf(), { error: new Error('boom') }).statusText).toBe('Could not load');
+  });
+});
+
+describe('screeningQueryErrorLines (F47)', () => {
+  it('says nothing when both queries answered', () => {
+    expect(screeningQueryErrorLines({ freshnessError: undefined, acceptancesError: undefined })).toEqual([]);
+  });
+  it('names each part that failed to load, with the server\'s reason', () => {
+    expect(screeningQueryErrorLines({ freshnessError: new Error('f boom'), acceptancesError: undefined })).toEqual(['Could not check whether screened values changed: f boom']);
+    expect(screeningQueryErrorLines({ freshnessError: undefined, acceptancesError: new Error('a boom') })).toEqual(['Could not load the acceptance records: a boom']);
+  });
+});
+
 describe('screeningsFromRun', () => {
   const job = { homologyScreening: { status: 'FAILED' }, aclidScreening: { customerStatus: 'PASSED' } };
   it('Homology from the run, or the job until the runs query answers; KYC only from jobKyc (behaviour 13)', () => {
     expect(screeningsFromRun(job, null)).toMatchObject({ HOMOLOGY: 'FAILED', CUSTOMER: 'UNAVAILABLE' });
     expect(screeningsFromRun(job, base, false, kycOf())).toMatchObject({ HOMOLOGY: 'PASSED', CUSTOMER: 'PASSED' });
+  });
+  it('the KYC icon follows a loading or failed jobKyc rather than reading Not run (F47)', () => {
+    expect(screeningsFromRun(job, base, false, null, { loading: true })).toMatchObject({ HOMOLOGY: 'PASSED', CUSTOMER: 'UNAVAILABLE' });
   });
   it('a job whose runs query answered with none reads Homology unavailable; KYC still from jobKyc (I2)', () => {
     expect(screeningsFromRun(job, null, true, kycOf())).toMatchObject({ HOMOLOGY: 'UNAVAILABLE', CUSTOMER: 'PASSED' });
@@ -414,6 +442,15 @@ describe('acceptanceRecordView (F24, A3)', () => {
       kyc: `KYC: Passed ${formatSOWInstant('2026-12-03T10:01:00.000Z', 'datetime')}`,
       kycFromJob: null,
       kycCovered: 'Ada Lovelace, BU, ada@bu.edu'
+    });
+  });
+
+  describe('reads a lapsed KYC in the card\'s words (F44)', () => {
+    const done = formatSOWInstant('2026-12-03T10:01:00.000Z', 'datetime');
+    it.each([['DETAILS_CHANGED', 'Details changed'], ['EXPIRED', 'Expired']] as const)('a PASSED check the gate read as %s says "%s"', (state, word) => {
+      const view = acceptanceRecordView({ ...record, overridden: true, kyc: { ...record.kyc!, state, status: 'PASSED' } });
+      expect(view.kyc).toBe(`KYC: ${word} ${done}`);
+      expect(view.kyc).toBe(`KYC: ${kycCardView(kycOf({}, state)).statusText} ${done}`);
     });
   });
 

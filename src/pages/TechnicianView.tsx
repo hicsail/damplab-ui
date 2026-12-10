@@ -169,6 +169,7 @@ import {
   screeningFreshnessWarning,
   screeningRunIsLoading,
   screeningsFromRun,
+  screeningQueryErrorLines,
   staffHomologyNoteFromRun,
   showRefreshResults,
   homologyDetailsOpenable,
@@ -384,24 +385,26 @@ export default function TechnicianView() {
     fetchPolicy: "network-only",
   });
   const acceptance = acceptanceData?.jobAcceptanceScreening ?? null;
-  const { data: kycData, refetch: refetchKyc } = useQuery<{ jobKyc: JobKyc }>(GET_JOB_KYC, {
+  const { data: kycData, loading: kycLoading, error: kycError, refetch: refetchKyc } = useQuery<{ jobKyc: JobKyc }>(GET_JOB_KYC, {
     variables: { jobId: id },
     skip: !id || !showBiosecurity,
     fetchPolicy: "network-only",
   });
   const kyc = kycData?.jobKyc ?? null;
-  const { data: acceptanceRecordsData, refetch: refetchAcceptanceRecords } = useQuery<{ jobScreeningAcceptances: ScreeningAcceptance[] }>(GET_JOB_SCREENING_ACCEPTANCES, {
+  const { data: acceptanceRecordsData, error: acceptanceRecordsError, refetch: refetchAcceptanceRecords } = useQuery<{ jobScreeningAcceptances: ScreeningAcceptance[] }>(GET_JOB_SCREENING_ACCEPTANCES, {
     variables: { jobId: id },
     skip: !id || !showBiosecurity,
     fetchPolicy: "network-only",
   });
   const acceptanceRecords = acceptanceRecordsData?.jobScreeningAcceptances ?? [];
-  const { data: freshnessData, refetch: refetchFreshness } = useQuery<{ jobScreeningFreshness: JobScreeningFreshness }>(GET_JOB_SCREENING_FRESHNESS, {
+  const { data: freshnessData, error: freshnessError, refetch: refetchFreshness } = useQuery<{ jobScreeningFreshness: JobScreeningFreshness }>(GET_JOB_SCREENING_FRESHNESS, {
     variables: { jobId: id },
     skip: !id || !showBiosecurity,
     fetchPolicy: "network-only",
   });
   const freshnessWarning = screeningFreshnessWarning(freshnessData?.jobScreeningFreshness ?? null);
+  const kycQuery = { loading: kycLoading, error: kycError };
+  const queryErrorLines = screeningQueryErrorLines({ freshnessError, acceptancesError: acceptanceRecordsError });
   const [loadScreeningRun, { data: screeningRunData, loading: screeningRunLoading, error: screeningRunError }] =
     useLazyQuery<{ screeningRun: ScreeningRunDetail | null }>(GET_SCREENING_RUN, { fetchPolicy: "network-only" });
   const [loadRunBatch, { data: runBatchData, loading: runBatchLoading }] =
@@ -888,7 +891,7 @@ export default function TechnicianView() {
   const hasRuns = screeningRuns.length > 0;
   const runsLoaded = screeningRunsData !== undefined;
   const noRuns = runsLoaded && !hasRuns;
-  const biosecurity = screeningsFromRun(jobData, newestRun, noRuns, kyc);
+  const biosecurity = screeningsFromRun(jobData, newestRun, noRuns, kyc, kycQuery);
   // Homology's line names the provider that answered: SecureDNA's summary,
   // Aclid's regulatory verdict when it screened, and the SecureDNA-backup
   // sentence when Aclid did not answer.
@@ -1450,7 +1453,12 @@ export default function TechnicianView() {
               <BiosecurityDemoStages demo={demoRun} />
             ) : (
               <>
-                <ScreeningResults run={newestRun} kyc={kyc} />
+                {queryErrorLines.map((line) => (
+                  <Alert key={line} severity="warning" variant="outlined">
+                    {line}
+                  </Alert>
+                ))}
+                <ScreeningResults run={newestRun} kyc={kyc} kycQuery={kycQuery} />
                 <ScreeningAcceptanceRecords records={acceptanceRecords} />
               </>
             )

@@ -24,6 +24,15 @@ const kyc: JobKyc = {
 };
 
 describe('ScreeningResults', () => {
+  it('reads Checking KYC… while jobKyc loads and the failure when it fails, never Not run (F47)', () => {
+    const loading = renderToStaticMarkup(<ScreeningResults run={run} kyc={null} kycQuery={{ loading: true }} />);
+    expect(loading).toContain('Checking KYC…');
+    expect(loading).not.toContain('Not run');
+    const failed = renderToStaticMarkup(<ScreeningResults run={run} kyc={null} kycQuery={{ error: new Error('boom') }} />);
+    expect(failed).toContain('boom');
+    expect(failed).not.toContain('KYC has not been run');
+  });
+
   it('shows the Homology and KYC cards side by side (behaviour 13)', () => {
     const html = renderToStaticMarkup(<ScreeningResults run={run} kyc={kyc} />);
     for (const t of ['Homology', 'KYC', '1,000 bp screened', 'Passed', 'by Sam Staff']) expect(html).toContain(t);

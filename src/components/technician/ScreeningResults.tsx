@@ -5,16 +5,16 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ScreeningResultCard from './ScreeningResultCard';
 import { BIOSECURITY_SCREENING_GROUPS } from './biosecurityStatus';
 import type { JobKyc, ScreeningRunCard } from './screeningRunTypes';
-import { aclidResultLegs, homologyCardView, kycCardView, PLANNED_FEATURE_TEXT } from './screeningRunView';
+import { aclidResultLegs, homologyCardView, kycCardView, PLANNED_FEATURE_TEXT, type KycQueryState } from './screeningRunView';
 
 const KYC_WAITING_LINE = 'Waiting on Aclid. Press Refresh results.';
 const GROUP_HEADING_SX = { mb: 1, textTransform: 'uppercase', letterSpacing: 0.5, color: 'text.secondary' } as const;
 
 /** The newest run's real results: Homology and KYC cards, and the planned screenings collapsed below. */
-export default function ScreeningResults({ run, kyc }: { run: ScreeningRunCard | null; kyc?: JobKyc | null }): React.JSX.Element {
+export default function ScreeningResults({ run, kyc, kycQuery }: { run: ScreeningRunCard | null; kyc?: JobKyc | null; kycQuery?: KycQueryState }): React.JSX.Element {
   const [primary, additional] = BIOSECURITY_SCREENING_GROUPS;
   const aclidLegs = aclidResultLegs(run, kyc ?? null);
-  const views = { HOMOLOGY: homologyCardView(run), CUSTOMER: kycCardView(kyc ?? null) } as const;
+  const views = { HOMOLOGY: homologyCardView(run), CUSTOMER: kycCardView(kyc ?? null, kycQuery) } as const;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>

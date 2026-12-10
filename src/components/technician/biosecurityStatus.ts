@@ -77,24 +77,6 @@ export function biosecurityStatusLabel(status?: BiosecurityScreeningStatus | nul
 }
 
 /**
- * Worst-of rollup over the screenings that actually reported. A failure has to
- * dominate — the card must never read "Passed" while one screening is raising a
- * hand — and a screening still running outranks one that has cleared.
- *
- * `UNAVAILABLE` is not a verdict: it says the screening could not run for this
- * job, so it neither drags the card down nor props it up. It only surfaces when
- * nothing else did, which is the honest reading of a card with no results.
- */
-const ROLLUP_PRECEDENCE: readonly BiosecurityScreeningStatus[] = ['FAILED', 'IN_PROGRESS', 'PASSED'];
-
-export function compositeBiosecurityStatus(
-  screenings: Partial<BiosecurityScreenings> | null | undefined
-): BiosecurityScreeningStatus {
-  const present = BIOSECURITY_SCREENINGS.map((s) => screenings?.[s.key] ?? 'UNAVAILABLE');
-  return ROLLUP_PRECEDENCE.find((candidate) => present.includes(candidate)) ?? 'UNAVAILABLE';
-}
-
-/**
  * The four screenings that have no implementation behind them yet, plus KYC,
  * which comes from `jobKyc` rather than from the job. Homology is real — see `biosecurityFromJob` — so
  * it is deliberately absent here rather than carrying a fake value.
