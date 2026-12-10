@@ -10,7 +10,8 @@ describe('report form (R2)', () => {
   });
 
   it('asks for the Details fields of the chosen Type, in order', () => {
-    expect(detailFieldsFor(BugType.Bug).map((f) => f.label)).toEqual(['Brief summary', 'Steps to reproduce', 'Expected behavior', 'Actual behavior', 'Other notes']);
+    expect(detailFieldsFor(BugType.Bug).map((f) => f.label)).toEqual(['Brief summary', 'Steps to reproduce', 'Expected behavior', 'Actual behavior', 'Workaround (If Applicable)', 'Other notes']);
+    expect(detailFieldsFor(BugType.Bug).find((f) => f.key === 'workaround')?.required).toBe(false);
     expect(detailFieldsFor(BugType.Feature).map((f) => f.label)).toEqual(['Brief summary', 'Proposed idea', 'Other notes']);
   });
 
@@ -37,5 +38,30 @@ describe('report form (R2)', () => {
     expect(toReportBugInput(form, { canvasVersion: 'v0.10.0', userAgent: 'UA' })).toEqual({
       type: BugType.Feature, name: 'Export', importance: BugSeverity.Minor, areas: ['Jobs', 'Admin'], subAreas: ['SOW'],
       details: { summary: 'CSV', proposedIdea: 'button' }, canvasUrl: 'https://c/x', canvasVersion: 'v0.10.0', userAgent: 'UA' });
+  });
+
+  it('defaults the Workaround to unchecked and empty (A9)', () => {
+    const form = emptyReportForm('');
+    expect(form.hasWorkaround).toBe(false);
+    expect(form.workaround).toBe('');
+  });
+
+  it('sends hasWorkaround and a trimmed details.workaround for a Bug, omitting empty text (A9)', () => {
+    const bug = { ...emptyReportForm(''), type: BugType.Bug, name: 'x', importance: BugSeverity.Minor, areas: ['Jobs'], summary: 's', hasWorkaround: true, workaround: '  use the old page ' };
+    const ctx = { canvasVersion: 'v', userAgent: 'UA' };
+    const out = toReportBugInput(bug, ctx);
+    expect(out.hasWorkaround).toBe(true);
+    expect(out.details).toEqual({ summary: 's', workaround: 'use the old page' });
+    const checkedOnly = toReportBugInput({ ...bug, workaround: '  ' }, ctx);
+    expect(checkedOnly.hasWorkaround).toBe(true);
+    expect(checkedOnly.details).toEqual({ summary: 's' });
+    expect(toReportBugInput({ ...bug, hasWorkaround: false, workaround: '' }, ctx).hasWorkaround).toBe(false);
+  });
+
+  it('sends neither Workaround field for a Feature (A9)', () => {
+    const feat = { ...emptyReportForm(''), type: BugType.Feature, name: 'x', importance: BugSeverity.Minor, areas: ['Jobs'], summary: 's', hasWorkaround: true, workaround: 'typed as a Bug' };
+    const out = toReportBugInput(feat, { canvasVersion: 'v', userAgent: 'UA' });
+    expect(out).not.toHaveProperty('hasWorkaround');
+    expect(out.details).not.toHaveProperty('workaround');
   });
 });

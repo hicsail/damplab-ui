@@ -17,7 +17,7 @@ describe('BugTable (F10)', () => {
     const merged = { ...item, mergedParent: true, importance: null, type: null, areas: [], reporterName: null, reportedOn: null, occurrences: 4 } as unknown as BugItem;
     const out = renderToStaticMarkup(<BugTable items={[merged]} staff onOpen={() => undefined} />);
     expect(out).toContain('Invoice total wrong');
-    expect(out).toContain('In progress');
+    expect(out).toContain('In Progress');
     expect(out).not.toContain('null');
     expect(out).not.toContain('undefined');
     expect(out).toContain('>4<');

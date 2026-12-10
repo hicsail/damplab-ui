@@ -1,9 +1,11 @@
 import { BugSeverity, BugStatus, CanvasEnv, type BugItem } from '../gql/graphql';
 
-export const STATUS_ORDER: BugStatus[] = [BugStatus.Open, BugStatus.OnHold, BugStatus.InProgress, BugStatus.Blocked, BugStatus.Review, BugStatus.Closed];
+export const STATUS_ORDER: BugStatus[] = [
+  BugStatus.Open, BugStatus.NeedsClarification, BugStatus.InProgress, BugStatus.InReview, BugStatus.Duplicate, BugStatus.Canceled, BugStatus.Completed
+];
 export const STATUS_LABEL: Record<BugStatus, string> = {
-  [BugStatus.Open]: 'Open', [BugStatus.OnHold]: 'On hold', [BugStatus.InProgress]: 'In progress',
-  [BugStatus.Blocked]: 'Blocked', [BugStatus.Review]: 'Review', [BugStatus.Closed]: 'Closed'
+  [BugStatus.Open]: 'Open', [BugStatus.NeedsClarification]: 'Needs Clarification', [BugStatus.InProgress]: 'In Progress',
+  [BugStatus.InReview]: 'In Review', [BugStatus.Duplicate]: 'Duplicate', [BugStatus.Canceled]: 'Canceled', [BugStatus.Completed]: 'Completed'
 };
 export const IMPORTANCE_LABEL: Record<BugSeverity, string> = {
   [BugSeverity.Blocker]: 'Blocker', [BugSeverity.Major]: 'Major', [BugSeverity.Minor]: 'Minor', [BugSeverity.Cosmetic]: 'Cosmetic'
@@ -38,6 +40,8 @@ function valuesOf(item: BugItem, key: FilterKey): string[] {
 
 export function parseBugFilters(params: URLSearchParams, opts: { defaultEnv: string | null }): BugFilters {
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, (params.get(k) ?? '').split(',').map((s) => s.trim()).filter(Boolean)])) as Record<FilterKey, string[]>;
+  // An old link's status (REVIEW, CLOSED, ...) is no longer a BugStatus: drop it rather than filter everything out.
+  values.status = values.status.filter((s) => STATUS_ORDER.includes(s as BugStatus));
   const rawEnv = params.get('env');
   if (rawEnv === 'all') values.env = [];
   else if (rawEnv === null && opts.defaultEnv) values.env = [opts.defaultEnv];

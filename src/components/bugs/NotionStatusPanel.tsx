@@ -12,7 +12,7 @@ const ability = (probe: BugTrackerStatus | null, ok?: boolean) => (probe ? (ok ?
 
 /** Presentational half: R13 "not connected", R3 "Not yet in Notion" with Retry, D4 "Run write test". */
 export function NotionStatusView({ status, probe, pending, probing, retrying, error, statusError, pendingError, onRunProbe, onRetry }: {
-  status?: Pick<BugTrackerStatus, 'configured' | 'error'> | null;
+  status?: (Pick<BugTrackerStatus, 'configured' | 'error'> & Partial<Pick<BugTrackerStatus, 'statusMismatches'>>) | null;
   probe: BugTrackerStatus | null;
   pending: Pending[];
   probing: boolean;
@@ -40,6 +40,14 @@ export function NotionStatusView({ status, probe, pending, probing, retrying, er
             Create a row: {ability(probe, probe?.canInsert)} · Comment: {ability(probe, probe?.canComment)}{probe?.error ? ` — ${probe.error}` : ''}
           </Typography>
         </Box>
+      )}
+      {!!status?.statusMismatches?.length && (
+        <Alert severity="warning" icon={false}>
+          <Typography variant="subtitle2">Status mismatch ({status.statusMismatches.length})</Typography>
+          <List dense disablePadding>
+            {status.statusMismatches.map((line) => <ListItem key={line} disableGutters><ListItemText primary={line} /></ListItem>)}
+          </List>
+        </Alert>
       )}
       {pending.length > 0 && (
         <Alert severity="warning" icon={false}>
@@ -76,7 +84,7 @@ export default function NotionStatusPanel({ onRetried }: { onRetried: () => void
       const res = await client.query({ query: GET_BUG_TRACKER_STATUS, variables: { probeWrites: true }, fetchPolicy: 'network-only' });
       setProbe(res.data?.bugTrackerStatus ?? null);
     } catch (e) {
-      setProbe({ configured: true, reachable: false, canRead: false, canInsert: false, canComment: false, missingProperties: [], error: formatGqlError(e, 'Write test failed') });
+      setProbe({ configured: true, reachable: false, canRead: false, canInsert: false, canComment: false, missingProperties: [], statusMismatches: [], error: formatGqlError(e, 'Write test failed') });
     } finally {
       setProbing(false);
     }

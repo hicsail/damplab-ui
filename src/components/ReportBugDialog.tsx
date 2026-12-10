@@ -1,7 +1,7 @@
-import { useContext, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import React, { useContext, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/index.js';
 import {
-  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, FormHelperText,
+  Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, FormHelperText,
   FormLabel, Radio, RadioGroup, Stack, TextField, Typography
 } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
@@ -85,8 +85,13 @@ export function ReportBugFields({ form, errors, areas, subAreas, onChange, files
         renderTags={(v, getTagProps) => v.map((o, i) => <Chip size="small" label={o} {...getTagProps({ index: i })} key={o} />)}
         renderInput={(params) => <TextField {...params} label="Sub-area" placeholder="Optional" />} />
       {detailFieldsFor(form.type).map((f) => (
-        <TextField key={f.key} label={f.label} required={f.required} value={form[f.key]} onChange={(e) => onChange({ [f.key]: e.target.value } as Partial<ReportForm>)}
-          error={!!errors[f.key]} helperText={errors[f.key]} multiline minRows={f.key === 'summary' ? 2 : 3} fullWidth />
+        <React.Fragment key={f.key}>
+          {f.key === 'workaround' && (
+            <FormControlLabel label="Workaround" control={<Checkbox checked={form.hasWorkaround} onChange={(e) => onChange({ hasWorkaround: e.target.checked })} />} />
+          )}
+          <TextField label={f.label} required={f.required} value={form[f.key]} onChange={(e) => onChange({ [f.key]: e.target.value } as Partial<ReportForm>)}
+            error={!!errors[f.key]} helperText={errors[f.key]} multiline minRows={f.key === 'summary' ? 2 : 3} fullWidth />
+        </React.Fragment>
       ))}
       {filesSlot}
       <TextField label="Canvas Link/URL" value={form.canvasUrl} onChange={(e) => onChange({ canvasUrl: e.target.value })} error={!!errors.canvasUrl}

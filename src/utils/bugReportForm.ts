@@ -20,21 +20,21 @@ export const IMPORTANCE_CHOICES: Record<BugType, { value: BugSeverity; label: st
 
 export interface ReportForm {
   type: BugType | ''; name: string; importance: BugSeverity | ''; areas: string[]; subAreas: string[];
-  summary: string; stepsToReproduce: string; expected: string; actual: string; proposedIdea: string; otherNotes: string; canvasUrl: string;
+  summary: string; stepsToReproduce: string; expected: string; actual: string; hasWorkaround: boolean; workaround: string; proposedIdea: string; otherNotes: string; canvasUrl: string;
 }
-export type DetailField = 'summary' | 'stepsToReproduce' | 'expected' | 'actual' | 'proposedIdea' | 'otherNotes';
+export type DetailField = 'summary' | 'stepsToReproduce' | 'expected' | 'actual' | 'workaround' | 'proposedIdea' | 'otherNotes';
 
 const LABEL: Record<DetailField, string> = {
-  summary: 'Brief summary', stepsToReproduce: 'Steps to reproduce', expected: 'Expected behavior', actual: 'Actual behavior',
+  summary: 'Brief summary', stepsToReproduce: 'Steps to reproduce', expected: 'Expected behavior', actual: 'Actual behavior', workaround: 'Workaround (If Applicable)',
   proposedIdea: 'Proposed idea', otherNotes: 'Other notes'
 };
 const ORDER: Record<BugType, DetailField[]> = {
-  [BugType.Bug]: ['summary', 'stepsToReproduce', 'expected', 'actual', 'otherNotes'],
+  [BugType.Bug]: ['summary', 'stepsToReproduce', 'expected', 'actual', 'workaround', 'otherNotes'],
   [BugType.Feature]: ['summary', 'proposedIdea', 'otherNotes']
 };
 
 export function emptyReportForm(canvasUrl: string): ReportForm {
-  return { type: '', name: '', importance: '', areas: [], subAreas: [], summary: '', stepsToReproduce: '', expected: '', actual: '', proposedIdea: '', otherNotes: '', canvasUrl };
+  return { type: '', name: '', importance: '', areas: [], subAreas: [], summary: '', stepsToReproduce: '', expected: '', actual: '', hasWorkaround: false, workaround: '', proposedIdea: '', otherNotes: '', canvasUrl };
 }
 
 /** Before a Type is chosen, show the Bug layout; the shared fields (Brief summary, Other notes) carry over either way. */
@@ -72,6 +72,8 @@ export function toReportBugInput(form: ReportForm, ctx: { canvasVersion: string;
   }
   return {
     type, name: form.name.trim(), importance: form.importance as BugSeverity, areas: form.areas, subAreas: form.subAreas,
+    // A9: the Workaround checkbox is a Bug-only field; a Feature sends neither it nor the text.
+    ...(type === BugType.Bug ? { hasWorkaround: form.hasWorkaround } : {}),
     details: details as ReportBugInput['details'], canvasUrl: form.canvasUrl.trim() || null, canvasVersion: ctx.canvasVersion, userAgent: ctx.userAgent
   };
 }

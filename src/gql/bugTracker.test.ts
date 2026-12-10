@@ -12,17 +12,18 @@ describe('bug tracker GraphQL contracts', () => {
       const q = compact(doc);
       for (const f of ['id', 'name', 'type', 'status', 'importance', 'areas', 'subAreas', 'reporterName', 'reporterRole', 'researchGroups', 'canvasEnv',
         'canvasVersion', 'canvasUrl', 'occurrences', 'parentId', 'reportedOn', 'updatedAt', 'notionUrl', 'clickupUrl', 'isMine', 'canComment',
-        'commentBlockedReason', 'summary']) expect(q, f).toMatch(new RegExp(`\\b${f}\\b`));
+        'commentBlockedReason', 'summary', 'hasWorkaround']) expect(q, f).toMatch(new RegExp(`\\b${f}\\b`));
       expect(q).toContain('owners { id name }');
     }
     expect(compact(GET_BUG_ITEM)).toContain('bugItem(id: $id)');
     expect(compact(GET_BUG_ITEM)).toContain('comments { id author text createdAt files { name url expiresAt } }');
-    expect(compact(GET_BUG_ITEM)).toContain('details { summary stepsToReproduce expected actual proposedIdea otherNotes }');
+    expect(compact(GET_BUG_ITEM)).toContain('details { summary stepsToReproduce expected actual workaround proposedIdea otherNotes }');
   });
 
   it('uses the backend argument names', () => {
     expect(compact(GET_BUG_FORM_OPTIONS)).toContain('bugFormOptions { areas subAreas researchGroups maxUploadBytes canvasEnv }');
     expect(compact(GET_BUG_TRACKER_STATUS)).toContain('bugTrackerStatus(probeWrites: $probeWrites)');
+    expect(compact(GET_BUG_TRACKER_STATUS)).toContain('missingProperties statusMismatches error');
     expect(compact(GET_BUG_REPORTS_PENDING_NOTION)).toContain('bugReportsPendingNotion { id name type createdAt reporterName }');
     expect(compact(REPORT_BUG)).toContain('mutation ReportBug($input: ReportBugInput!) { reportBug(input: $input) { id notionPageId } }');
     expect(compact(RETRY_BUG_TO_NOTION)).toContain('retryBugToNotion(bugReportId: $bugReportId)');

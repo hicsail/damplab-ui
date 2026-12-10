@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BugDetailView, CommentField } from './BugDetailDrawer';
-import { BugSeverity, BugStatus, CanvasEnv, type BugItemDetail } from '../../gql/graphql';
+import { BugSeverity, BugStatus, BugType, CanvasEnv, type BugItemDetail } from '../../gql/graphql';
 
 const detail = (over: Partial<BugItemDetail['item']> = {}): BugItemDetail => ({
   item: { id: 'p1', name: 'Invoice total wrong', status: BugStatus.InProgress, importance: BugSeverity.Major, areas: [], subAreas: [], owners: [{ id: 'u', name: 'Dana' }],
@@ -17,9 +17,21 @@ const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 describe('BugDetailView (R8)', () => {
   it('shows the columns, body, files and comments, and the comment box when allowed', () => {
     const out = html(<BugDetailView detail={detail()} staff={false} commentBox={<div>COMMENT-BOX</div>} />);
-    for (const s of ['Invoice total wrong', 'In progress', 'Major', 'Dana', 'Total is off', 'shot.png', 'Looking into it', 'COMMENT-BOX']) expect(out).toContain(s);
+    for (const s of ['Invoice total wrong', 'In Progress', 'Major', 'Dana', 'Total is off', 'shot.png', 'Looking into it', 'COMMENT-BOX']) expect(out).toContain(s);
     expect(out).not.toContain('Open in Notion');
     expect(out).not.toContain('ClickUp');
+  });
+
+  it('shows Workaround Yes/No for a Bug that has it recorded, nothing for a Feature or an unknown value (A9)', () => {
+    expect(html(<BugDetailView detail={detail({ type: BugType.Bug, hasWorkaround: true })} staff={false} commentBox={null} />)).toMatch(/>Workaround<\/span><div[^>]*>Yes</);
+    expect(html(<BugDetailView detail={detail({ type: BugType.Bug, hasWorkaround: false })} staff={false} commentBox={null} />)).toMatch(/>Workaround<\/span><div[^>]*>No</);
+    expect(html(<BugDetailView detail={detail({ type: BugType.Bug, hasWorkaround: null })} staff={false} commentBox={null} />)).not.toContain('>Workaround<');
+    expect(html(<BugDetailView detail={detail({ type: BugType.Feature, hasWorkaround: null })} staff={false} commentBox={null} />)).not.toContain('>Workaround<');
+    expect(html(<BugDetailView detail={detail({ type: BugType.Feature, hasWorkaround: true })} staff={false} commentBox={null} />)).not.toContain('>Workaround<');
+  });
+
+  it('shows no Workaround on an A7 summary row (A9)', () => {
+    expect(html(<BugDetailView detail={detail({ type: BugType.Bug, hasWorkaround: true, mergedParent: true })} staff={false} commentBox={null} />)).not.toContain('Workaround');
   });
 
   it('joins every area, then the sub-areas, in the Area field', () => {
@@ -45,7 +57,7 @@ describe('BugDetailView, merged parent (A7)', () => {
   const merged = () => html(<BugDetailView detail={{ ...detail({ mergedParent: true, isMine: false, canComment: false, occurrences: 3, owners: [], areas: ['Jobs'], canvasUrl: 'https://c/x' }), bodyMarkdown: '', details: {}, files: [], comments: [] }} staff={false} commentBox={<div>COMMENT-BOX</div>} />);
   it('shows only name, status, occurrences and the note', () => {
     const out = merged().replace(/<style[^>]*>[\s\S]*?<\/style>/g, '');
-    for (const s of ['Invoice total wrong', 'In progress', 'Occurrences', '3', 'Your report was merged into this one. Follow your own report for updates and comments.']) expect(out).toContain(s);
+    for (const s of ['Invoice total wrong', 'In Progress', 'Occurrences', '3', 'Your report was merged into this one. Follow your own report for updates and comments.']) expect(out).toContain(s);
     for (const s of ['No details', 'Files', 'Comments', 'COMMENT-BOX', 'Add a comment', 'Area', 'Owner', 'Reported on', 'Canvas', 'Page', 'Major', 'Yours', 'Reporter']) expect(out).not.toContain(s);
   });
   it('is unchanged when mergedParent is false', () => {

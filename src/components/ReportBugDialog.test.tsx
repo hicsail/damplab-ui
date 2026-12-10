@@ -18,6 +18,25 @@ describe('ReportBugFields', () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(out).toContain('Blocks my work');
   });
+  it('puts the Workaround checkbox right before its field, after Actual behavior and before Other notes, for a Bug (A9)', () => {
+    const out = text(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Bug }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
+    const at = (s: string) => out.indexOf(s);
+    expect(at('Actual behavior')).toBeLessThan(at('Workaround Workaround (If Applicable)'));
+    expect(at('Workaround (If Applicable)')).toBeLessThan(at('Other notes'));
+    const html = renderToStaticMarkup(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Bug, hasWorkaround: true }} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
+    expect(html).toMatch(/type="checkbox"[^>]*checked/);
+  });
+  it('shows no Workaround checkbox or field for a Feature (A9)', () => {
+    const out = text(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Feature }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
+    expect(out).not.toContain('Workaround');
+  });
+  it('locks the Workaround checkbox and field while disabled (A9)', () => {
+    const html = renderToStaticMarkup(<ReportBugFields disabled form={{ ...emptyReportForm(''), type: BugType.Bug }} errors={{}} areas={[]} subAreas={[]} onChange={noop} />);
+    // The whole form sits in one <fieldset disabled>, which locks the checkbox and the field alike.
+    const inside = html.slice(html.indexOf('<fieldset disabled'), html.lastIndexOf('</fieldset>'));
+    expect(inside).toContain('type="checkbox"');
+    expect(inside).toContain('Workaround (If Applicable)');
+  });
   it('switches to the feature fields and labels', () => {
     const out = text(<ReportBugFields form={{ ...emptyReportForm(''), type: BugType.Feature }} errors={{}} areas={['Jobs']} subAreas={[]} onChange={noop} />);
     expect(out).toContain('Proposed idea');

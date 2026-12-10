@@ -29,4 +29,14 @@ describe('bug draft', () => {
     store['canvas.bugDraft.u1'] = JSON.stringify({ name: 'only', areas: 'bad' });
     expect(loadDraft('u1')).toEqual({ ...emptyReportForm(''), name: 'only' });
   });
+  it('restores a draft saved before Workaround existed with the defaults, and keeps a saved Workaround (A9)', () => {
+    store['canvas.bugDraft.u1'] = JSON.stringify({ name: 'old', summary: 's' });
+    const old = loadDraft('u1');
+    expect(old?.hasWorkaround).toBe(false);
+    expect(old?.workaround).toBe('');
+    saveDraft('u1', { ...emptyReportForm(''), hasWorkaround: true, workaround: 'reload' });
+    expect(loadDraft('u1')).toMatchObject({ hasWorkaround: true, workaround: 'reload' });
+    store['canvas.bugDraft.u1'] = JSON.stringify({ hasWorkaround: 'yes' });
+    expect(loadDraft('u1')?.hasWorkaround).toBe(false);
+  });
 });

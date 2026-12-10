@@ -34,6 +34,17 @@ describe('NotionStatusView', () => {
     expect(out).toContain('Broken invoice');
     expect(out).toContain('Retry');
   });
+  it('lists each status mismatch under a heading, like the missing columns (A10)', () => {
+    const probe = { missingProperties: ['Workaround'], statusMismatches: ['Notion has a Status "On hold" Canvas does not know', 'Canvas has "Completed" but Notion does not'] } as never;
+    const out = text(<NotionStatusView {...base} status={{ configured: true, error: null, ...(probe as object) } as never} />);
+    expect(out).toContain('Status mismatch (2)');
+    expect(out).toContain('Notion has a Status "On hold" Canvas does not know');
+    expect(out).toContain('Canvas has "Completed" but Notion does not');
+  });
+  it('shows nothing extra when there are no mismatches (A10)', () => {
+    const out = text(<NotionStatusView {...base} status={{ configured: true, error: null, missingProperties: [], statusMismatches: [] } as never} />);
+    expect(out).not.toContain('Status mismatch');
+  });
   it('warns once per failed query so staff know the panel is incomplete (F9)', () => {
     const out = text(<NotionStatusView {...base} status={null} statusError="status down" pendingError="pending down" />);
     expect(out).toContain('Could not check the Notion connection: status down');

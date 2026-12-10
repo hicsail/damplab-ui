@@ -7,7 +7,7 @@ import AttachFileIcon from '@mui/icons-material/AttachFile';
 import Markdown from '../ReactMarkdown';
 import { GET_BUG_ITEM, GET_BUG_FORM_OPTIONS } from '../../gql/queries';
 import { ADD_BUG_COMMENT, CREATE_BUG_COMMENT_UPLOAD_URLS } from '../../gql/mutations';
-import type { BugItemDetail } from '../../gql/graphql';
+import { BugType, type BugItemDetail } from '../../gql/graphql';
 import { PERMISSIONS, usePermissions } from '../../hooks/usePermissions';
 import { effectiveMaxBytes, MAX_COMMENT_FILES, uploadToPresigned, validateFiles } from '../../utils/bugFiles';
 import { ENV_LABEL, formatBugDate } from '../../utils/bugFilters';
@@ -65,6 +65,7 @@ export function BugDetailView({ detail, staff, commentBox }: { detail: BugItemDe
         <Field label="Canvas">{[i.canvasEnv ? ENV_LABEL[i.canvasEnv] : null, i.canvasVersion].filter(Boolean).join(' · ')}</Field>
         {i.canvasUrl && <Field label="Page"><Link href={i.canvasUrl} target="_blank" rel="noopener noreferrer">{i.canvasUrl}</Link></Field>}
         {staff && i.researchGroups.length > 0 && <Field label="Research Group">{i.researchGroups.join(', ')}</Field>}
+        {i.type === BugType.Bug && i.hasWorkaround != null && <Field label="Workaround">{i.hasWorkaround ? 'Yes' : 'No'}</Field>}
         {i.closedOn && <Field label="Closed on">{formatBugDate(i.closedOn)}</Field>}
       </Box>
       <Divider />

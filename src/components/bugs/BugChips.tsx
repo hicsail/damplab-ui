@@ -6,8 +6,8 @@ const IMPORTANCE_COLOR: Record<BugSeverity, 'error' | 'warning' | 'info' | 'defa
   [BugSeverity.Blocker]: 'error', [BugSeverity.Major]: 'warning', [BugSeverity.Minor]: 'info', [BugSeverity.Cosmetic]: 'default'
 };
 const STATUS_COLOR: Record<BugStatus, 'default' | 'primary' | 'warning' | 'error' | 'secondary' | 'success'> = {
-  [BugStatus.Open]: 'primary', [BugStatus.OnHold]: 'default', [BugStatus.InProgress]: 'warning',
-  [BugStatus.Blocked]: 'error', [BugStatus.Review]: 'secondary', [BugStatus.Closed]: 'success'
+  [BugStatus.Open]: 'primary', [BugStatus.NeedsClarification]: 'error', [BugStatus.InProgress]: 'warning', [BugStatus.InReview]: 'secondary',
+  [BugStatus.Duplicate]: 'default', [BugStatus.Canceled]: 'default', [BugStatus.Completed]: 'success'
 };
 
 export function ImportanceChip({ value }: { value?: BugSeverity | null }) {

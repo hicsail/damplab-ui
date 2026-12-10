@@ -14,6 +14,7 @@ export function loadDraft(sub: string): ReportForm | null {
     for (const k of Object.keys(base) as (keyof ReportForm)[]) {
       const v = parsed[k];
       if (Array.isArray(base[k])) { if (Array.isArray(v) && v.every((s) => typeof s === 'string')) out[k] = v; }
+      else if (typeof base[k] === 'boolean') { if (typeof v === 'boolean') out[k] = v; }
       else if (typeof v === 'string') out[k] = v;
     }
     return out as unknown as ReportForm;

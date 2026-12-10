@@ -1419,7 +1419,7 @@ const BUG_ITEM_FIELDS = `
   owners { id name }
   reporterName reporterRole researchGroups epic userStory
   canvasEnv canvasVersion canvasUrl occurrences parentId subItemIds sourceBugId
-  reportedOn closedOn updatedAt notionUrl clickupUrl isMine mergedParent canComment commentBlockedReason summary
+  reportedOn closedOn updatedAt notionUrl clickupUrl isMine mergedParent canComment commentBlockedReason summary hasWorkaround
 `;
 
 export const GET_BUG_ITEMS = gql`
@@ -1433,7 +1433,7 @@ export const GET_BUG_ITEM = gql`
     bugItem(id: $id) {
       item { ${BUG_ITEM_FIELDS} }
       bodyMarkdown
-      details { summary stepsToReproduce expected actual proposedIdea otherNotes }
+      details { summary stepsToReproduce expected actual workaround proposedIdea otherNotes }
       files { name url expiresAt }
       comments { id author text createdAt files { name url expiresAt } }
     }
@@ -1449,7 +1449,7 @@ export const GET_BUG_FORM_OPTIONS = gql`
 export const GET_BUG_TRACKER_STATUS = gql`
   query BugTrackerStatus($probeWrites: Boolean) {
     bugTrackerStatus(probeWrites: $probeWrites) {
-      configured reachable botName dataSourceTitle canRead canInsert canComment maxUploadBytes missingProperties error
+      configured reachable botName dataSourceTitle canRead canInsert canComment maxUploadBytes missingProperties statusMismatches error
     }
   }
 `;

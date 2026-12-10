@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BugSeverity, BugStatus, BugType, CanvasEnv, type BugItem } from '../gql/graphql';
-import { formatBugDate, applyBugFilters, facetValues, filtersToParams, groupByStatus, parseBugFilters, STATUS_ORDER } from './bugFilters';
+import { formatBugDate, applyBugFilters, facetValues, filtersToParams, groupByStatus, parseBugFilters, STATUS_LABEL, STATUS_ORDER } from './bugFilters';
 
 const item = (id: string, over: Partial<BugItem> = {}): BugItem => ({
   id, name: `Item ${id}`, status: BugStatus.Open, type: BugType.Bug, importance: BugSeverity.Minor, areas: ['Jobs'], subAreas: [], owners: [],
@@ -9,7 +9,7 @@ const item = (id: string, over: Partial<BugItem> = {}): BugItem => ({
 });
 const items = [
   item('a', { name: 'Invoice total wrong', importance: BugSeverity.Major, reportedOn: '2026-11-03T00:00:00Z', owners: [{ id: 'u', name: 'Dana' }] }),
-  item('b', { status: BugStatus.Closed, canvasEnv: CanvasEnv.Prod, reportedOn: '2026-11-05T00:00:00Z', occurrences: 4, isMine: true }),
+  item('b', { status: BugStatus.Completed, canvasEnv: CanvasEnv.Prod, reportedOn: '2026-11-05T00:00:00Z', occurrences: 4, isMine: true }),
   item('c', { summary: 'the SOW pdf is blank', importance: BugSeverity.Blocker, reportedOn: '2026-11-04T00:00:00Z', subAreas: ['SOW'] })
 ];
 const ids = (xs: BugItem[]) => xs.map((x) => x.id);
@@ -24,11 +24,17 @@ describe('bug filters (R9)', () => {
   });
 
   it('round-trips through the URL so a view can be linked', () => {
-    const f = parseBugFilters(new URLSearchParams('status=OPEN,REVIEW&mine=1&q=sow&sort=importance&env=all'), { defaultEnv: 'STAGING' });
+    const f = parseBugFilters(new URLSearchParams('status=OPEN,IN_REVIEW&mine=1&q=sow&sort=importance&env=all'), { defaultEnv: 'STAGING' });
     expect(f).toMatchObject({ mine: true, q: 'sow', sort: 'importance' });
-    expect(f.values.status).toEqual(['OPEN', 'REVIEW']);
-    expect(filtersToParams(f, { defaultEnv: 'STAGING' }).toString()).toBe('status=OPEN%2CREVIEW&env=all&mine=1&q=sow&sort=importance');
+    expect(f.values.status).toEqual(['OPEN', 'IN_REVIEW']);
+    expect(filtersToParams(f, { defaultEnv: 'STAGING' }).toString()).toBe('status=OPEN%2CIN_REVIEW&env=all&mine=1&q=sow&sort=importance');
     expect(filtersToParams(parseBugFilters(new URLSearchParams(''), { defaultEnv: 'STAGING' }), { defaultEnv: 'STAGING', keep: new URLSearchParams('id=p1') }).toString()).toBe('id=p1');
+  });
+
+  it('drops a status value that is no longer a BugStatus, such as an old link\'s REVIEW or CLOSED (A8)', () => {
+    const f = parseBugFilters(new URLSearchParams('status=REVIEW,OPEN,CLOSED,ON_HOLD,BLOCKED,COMPLETED&env=all'), { defaultEnv: null });
+    expect(f.values.status).toEqual(['OPEN', 'COMPLETED']);
+    expect(filtersToParams(f, { defaultEnv: null }).toString()).toBe('status=OPEN%2CCOMPLETED');
   });
 
   it('matches the Area filter when a row has any of its areas, and lists every area as a facet', () => {
@@ -64,11 +70,12 @@ describe('bug filters (R9)', () => {
   });
 
   it('groups the board by status in database order', () => {
-    expect(STATUS_ORDER).toEqual([BugStatus.Open, BugStatus.OnHold, BugStatus.InProgress, BugStatus.Blocked, BugStatus.Review, BugStatus.Closed]);
+    expect(STATUS_ORDER).toEqual([BugStatus.Open, BugStatus.NeedsClarification, BugStatus.InProgress, BugStatus.InReview, BugStatus.Duplicate, BugStatus.Canceled, BugStatus.Completed]);
+    expect(STATUS_ORDER.map((s) => STATUS_LABEL[s])).toEqual(['Open', 'Needs Clarification', 'In Progress', 'In Review', 'Duplicate', 'Canceled', 'Completed']);
     const g = groupByStatus(items);
     expect(ids(g[BugStatus.Open])).toEqual(['a', 'c']);
-    expect(ids(g[BugStatus.Closed])).toEqual(['b']);
-    expect(g[BugStatus.Review]).toEqual([]);
+    expect(ids(g[BugStatus.Completed])).toEqual(['b']);
+    expect(g[BugStatus.InReview]).toEqual([]);
   });
 });
 

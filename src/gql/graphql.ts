@@ -321,6 +321,7 @@ export type BugDetails = {
   proposedIdea?: Maybe<Scalars['String']['output']>;
   stepsToReproduce?: Maybe<Scalars['String']['output']>;
   summary?: Maybe<Scalars['String']['output']>;
+  workaround?: Maybe<Scalars['String']['output']>;
 };
 
 export type BugDetailsInput = {
@@ -330,6 +331,7 @@ export type BugDetailsInput = {
   proposedIdea?: InputMaybe<Scalars['String']['input']>;
   stepsToReproduce?: InputMaybe<Scalars['String']['input']>;
   summary: Scalars['String']['input'];
+  workaround?: InputMaybe<Scalars['String']['input']>;
 };
 
 /** A file held by Notion. The URL expires; fetch again rather than storing it. */
@@ -361,6 +363,7 @@ export type BugItem = {
   closedOn?: Maybe<Scalars['DateTime']['output']>;
   commentBlockedReason?: Maybe<Scalars['String']['output']>;
   epic?: Maybe<Scalars['String']['output']>;
+  hasWorkaround?: Maybe<Scalars['Boolean']['output']>;
   id: Scalars['ID']['output'];
   importance?: Maybe<BugSeverity>;
   isMine: Scalars['Boolean']['output'];
@@ -480,12 +483,13 @@ export enum BugSeverity {
 }
 
 export enum BugStatus {
-  Blocked = 'BLOCKED',
-  Closed = 'CLOSED',
+  Canceled = 'CANCELED',
+  Completed = 'COMPLETED',
+  Duplicate = 'DUPLICATE',
   InProgress = 'IN_PROGRESS',
-  OnHold = 'ON_HOLD',
-  Open = 'OPEN',
-  Review = 'REVIEW'
+  InReview = 'IN_REVIEW',
+  NeedsClarification = 'NEEDS_CLARIFICATION',
+  Open = 'OPEN'
 }
 
 export type BugTrackerStatus = {
@@ -500,6 +504,8 @@ export type BugTrackerStatus = {
   maxUploadBytes?: Maybe<Scalars['Float']['output']>;
   missingProperties: Array<Scalars['String']['output']>;
   reachable: Scalars['Boolean']['output'];
+  /** Where the database Status options and Canvas statuses disagree, one plain line each */
+  statusMismatches: Array<Scalars['String']['output']>;
 };
 
 export enum BugType {
@@ -2967,6 +2973,8 @@ export type ReportBugInput = {
   canvasUrl?: InputMaybe<Scalars['String']['input']>;
   canvasVersion?: InputMaybe<Scalars['String']['input']>;
   details: BugDetailsInput;
+  /** Bug only: the Workaround checkbox. A Feature never stores it. */
+  hasWorkaround?: InputMaybe<Scalars['Boolean']['input']>;
   importance: BugSeverity;
   name: Scalars['String']['input'];
   subAreas?: InputMaybe<Array<Scalars['String']['input']>>;
