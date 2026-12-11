@@ -19,6 +19,11 @@ import { applyBugFilters, filtersToParams, parseBugFilters, VIEW_STORAGE_KEY, ty
 
 type View = 'table' | 'board';
 
+/** What the Refresh button runs. A failed refetch is handled here; the page's error alert still shows it (F60). */
+export async function refreshTracker(refetch: () => Promise<unknown>): Promise<void> {
+  try { await refetch(); } catch { /* useQuery's error drives the alert below */ }
+}
+
 /** The one page for following bugs and ideas (R9). Rows are scoped server-side (R4); this filters in the browser. */
 export default function Bugs() {
   const { can } = usePermissions();
@@ -50,7 +55,7 @@ export default function Bugs() {
             <ToggleButton value="table">Table</ToggleButton>
             <ToggleButton value="board">Board</ToggleButton>
           </ToggleButtonGroup>
-          <Tooltip title="Refresh"><IconButton onClick={() => refetch()}><RefreshIcon /></IconButton></Tooltip>
+          <Tooltip title="Refresh"><IconButton onClick={() => refreshTracker(refetch)}><RefreshIcon /></IconButton></Tooltip>
           <Button variant="contained" startIcon={<BugReportIcon />} onClick={openReport}>Report</Button>
         </Stack>
       </Stack>
