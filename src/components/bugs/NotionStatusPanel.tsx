@@ -85,12 +85,13 @@ export function NotionStatusView({ status, probe, pending, probing, retrying, er
 /**
  * One Retry, as the panel runs it (F55). Whether the server resolved or refused, the list is refetched and the page
  * told: a refused Retry may still have copied some files, and the list must stop naming them. The refusal is set
- * first and stays; a failed refetch never replaces it (the query's own error warns about that).
+ * first and stays; a failed refetch never replaces it (the query's own error warns about that). The page's own refetch
+ * (onRetried) is awaited and a failure dropped here (F58): the page's query shows its error, and nothing is left unhandled.
  */
 export async function retryThenRefresh({ retry, refetch, onRetried, setError }: {
   retry: () => Promise<unknown>;
   refetch: () => Promise<unknown>;
-  onRetried: () => void;
+  onRetried: () => void | Promise<unknown>;
   setError: (message: string | null) => void;
 }): Promise<void> {
   setError(null);
@@ -98,12 +99,12 @@ export async function retryThenRefresh({ retry, refetch, onRetried, setError }: 
   catch (e) { setError(bugActionError(e, 'retry this report', '')); }
   finally {
     await refetch().catch(() => undefined);
-    onRetried();
+    try { await onRetried(); } catch { /* the page's query shows its own error */ }
   }
 }
 
 /** Staff only; Bugs.tsx wraps it in <Can permission={PERMISSIONS.BugBacklogView}>. */
-export default function NotionStatusPanel({ onRetried }: { onRetried: () => void }) {
+export default function NotionStatusPanel({ onRetried }: { onRetried: () => void | Promise<unknown> }) {
   const client = useApolloClient();
   // The page's own status query never sets probeWrites: a write test creates a row in the shared Notion database,
   // so it runs as a one-off query below and must not become variables that a later refetch would reuse.

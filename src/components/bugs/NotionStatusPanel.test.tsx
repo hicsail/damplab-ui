@@ -127,6 +127,38 @@ describe('retryThenRefresh: what the panel runs for one Retry (F55)', () => {
     expect(w.error).toBe(refusalText);
     expect(w.onRetried).toHaveBeenCalledTimes(1);
   });
+  /** Runs one Retry whose page refetch (onRetried) rejects, and collects any rejection nobody handled (F58). */
+  const withRejectingPageRefetch = async (retry: (w: ReturnType<typeof world>) => Promise<unknown>) => {
+    const w = world();
+    const pageRefetchFailed = new ApolloError({ networkError: new Error('offline') });
+    // A plain function, not vi.fn: a spy attaches its own .then to a returned promise, which would hide the rejection.
+    let pageRefetches = 0;
+    const onRetried = () => { pageRefetches += 1; return Promise.reject(pageRefetchFailed); };
+    const unhandled: unknown[] = [];
+    const listen = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', listen);
+    try {
+      await expect(retryThenRefresh({ retry: () => retry(w), refetch: w.refetch, onRetried, setError: w.setError })).resolves.toBeUndefined();
+      // Node reports an unhandled rejection once the microtasks drain; a macrotask later, it would have been seen.
+      await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      process.off('unhandledRejection', listen);
+    }
+    return { w, pageRefetches, unhandled, pageRefetchFailed };
+  };
+  it('handles a page refetch that fails after a refused Retry: no unhandled rejection, and the refusal stays (F58)', async () => {
+    const { w, pageRefetches, unhandled, pageRefetchFailed } = await withRejectingPageRefetch(async () => { throw refusal; });
+    expect(pageRefetches).toBe(1);
+    expect(unhandled).not.toContain(pageRefetchFailed);
+    expect(w.error).toBe(refusalText);
+  });
+  it('handles a page refetch that fails after a Retry that worked: no unhandled rejection, and no panel error (F58)', async () => {
+    const { w, pageRefetches, unhandled, pageRefetchFailed } = await withRejectingPageRefetch(async (w) => { w.stored = []; });
+    expect(pageRefetches).toBe(1);
+    expect(unhandled).not.toContain(pageRefetchFailed);
+    expect(w.error).toBeNull();
+    expect(w.render()).not.toContain('Not fully in Notion');
+  });
   it('refetches after a Retry that worked: the report leaves the list and an earlier refusal is cleared', async () => {
     const w = world();
     w.error = refusalText;
