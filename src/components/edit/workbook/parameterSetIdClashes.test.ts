@@ -125,16 +125,16 @@ const staging = (assays: string[][] = [PQ_ASSAY, BCA_ASSAY]): RawWorkbook =>
 const empty = catalogOf();
 
 describe('two sets this upload creates, used by one operation it creates (the staging workbook)', () => {
-  it('plans without an error, and mints the second “Assay” a different id', () => {
+  it('plans without an error, each set parameter prefixed with its set (pins 1, 5)', () => {
     const plan = planWorkbook(staging(), empty, options);
     expect(errorsOf(plan)).toEqual({});
-    expect(plannedIds(plan, empty)).toMatchObject({ 'Protein Quantification': ['assay'], BCA: ['assay_2'] });
+    expect(plannedIds(plan, empty)).toMatchObject({ 'Protein Quantification': ['protein_quantification_assay'], BCA: ['bca_assay'] });
   });
 
   it('plans the BCA condition onto the Protein Quantification parameter, not onto itself', () => {
     const plan = planWorkbook(staging(), empty, options);
     const bca = plan.parameterList!.work.owners.find((owner) => owner.name === 'BCA')!;
-    expect(bca.entries[0].next.showIf).toEqual({ parameterId: 'assay', parameterSetId: 'new:Protein Quantification', op: 'eq', optionIds: ['bca_assay'] });
+    expect(bca.entries[0].next.showIf).toEqual({ parameterId: 'protein_quantification_assay', parameterSetId: 'new:Protein Quantification', op: 'eq', optionIds: ['bca_assay'] });
     expect(rowOf(plan, 'parameterList:3').needs).toEqual([{ what: 'parameter “Assay”', anyOf: ['parameterList:2'] }]);
   });
 
@@ -142,38 +142,43 @@ describe('two sets this upload creates, used by one operation it creates (the st
     const { summary, calls } = await run(staging(), empty);
     expect(summary.rowErrors).toEqual({});
     const written = writtenSets(calls);
-    expect(written['Protein Quantification'].map((p) => p.id)).toEqual(['assay']);
-    expect(written.BCA.map((p) => p.id)).toEqual(['assay_2']);
+    expect(written['Protein Quantification'].map((p) => p.id)).toEqual(['protein_quantification_assay']);
+    expect(written.BCA.map((p) => p.id)).toEqual(['bca_assay']);
     const pqId = 'new-set-1';
-    expect(written.BCA[0].showIf).toEqual({ parameterId: 'assay', parameterSetId: pqId, op: 'eq', optionIds: ['bca_assay'] });
+    expect(written.BCA[0].showIf).toEqual({ parameterId: 'protein_quantification_assay', parameterSetId: pqId, op: 'eq', optionIds: ['bca_assay'] });
     const created = calls.filter((c) => c[0] === 'createService').map((c) => c[1] as any);
     expect(created.find((input) => input.name === 'Protein Quantification').parameterSetIds).toEqual([pqId, 'new-set-2']);
     expect(summary.sheets.operations).toMatchObject({ created: 3, failed: 0 });
     expect(summary.sheets.parameterList).toMatchObject({ created: 4, failed: 0 });
   });
 
-  it('two sets that share a parameter name but no operation both keep the plain id', async () => {
-    const { plan, calls } = await run(staging(), empty);
-    expect(plannedIds(plan, empty)).toMatchObject({ 'NA Quantification': ['type'], 'Growth Assay': ['type'] });
+  it('two sets that share a parameter name and no operation are prefixed apart', async () => {
+    const { calls } = await run(staging(), empty);
     const written = writtenSets(calls);
-    expect(written['NA Quantification'].map((p) => p.id)).toEqual(['type']);
-    expect(written['Growth Assay'].map((p) => p.id)).toEqual(['type']);
+    expect(written['NA Quantification'].map((p) => p.id)).toEqual(['na_quantification_type']);
+    expect(written['Growth Assay'].map((p) => p.id)).toEqual(['growth_assay_type']);
+  });
+});
+
+describe('unique across all sets, not only those sharing an operation (pin 5)', () => {
+  it("counts on past another set's stored id even when no operation uses both", () => {
+    const catalog = catalogOf({ sets: [{ id: 'other', name: 'Other', parameters: [{ id: 'moclo_ladder', name: 'X', type: 'string' }] }] });
+    const raw = book({ parameterList: rawSheet('parameterList', LIST, [['MoClo', 'Ladder', 'Text', '', '']]) });
+    expect(plannedIds(planWorkbook(raw, catalog, options), catalog)).toMatchObject({ MoClo: ['moclo_ladder_2'] });
   });
 
-  it('is decided by sheet order: with BCA first it is BCA that keeps “assay”, and its condition follows', async () => {
-    const { plan, summary, calls } = await run(staging([BCA_ASSAY, PQ_ASSAY]), empty);
-    expect(errorsOf(plan)).toEqual({});
-    expect(summary.rowErrors).toEqual({});
-    const written = writtenSets(calls);
-    expect(written['Protein Quantification'].map((p) => p.id)).toEqual(['assay_2']);
-    expect(written.BCA.map((p) => p.id)).toEqual(['assay']);
-    // Protein Quantification is written first (BCA's condition needs it), with the id it would have had second.
-    expect(written.BCA[0].showIf).toEqual({ parameterId: 'assay_2', parameterSetId: 'new-set-1', op: 'eq', optionIds: ['bca_assay'] });
+  it('counts on past an id an earlier set of the same upload minted, with no operation in common', () => {
+    const raw = book({ parameterList: rawSheet('parameterList', LIST, [['A B', 'C', 'Text', '', ''], ['A', 'B C', 'Text', '', '']]) });
+    expect(plannedIds(planWorkbook(raw, empty, options), empty)).toMatchObject({ 'A B': ['a_b_c'], A: ['a_b_c_2'] });
   });
 
-  it('a set’s own second parameter of a name still counts on from what the other set took', () => {
-    const plan = planWorkbook(staging([PQ_ASSAY, BCA_ASSAY, ['BCA', 'Assay 2', 'Text', '', '']]), empty, options);
-    expect(plannedIds(plan, empty)).toMatchObject({ 'Protein Quantification': ['assay'], BCA: ['assay_2', 'assay_2_2'] });
+  it('refuses a row from a download taken before the migration that still carries the old bare id', () => {
+    const catalog = catalogOf({ sets: [
+      { id: 'gel', name: 'Gel', parameters: [{ id: 'ladder', name: 'Ladder', type: 'string' }] },
+      { id: 'moclo', name: 'MoClo', parameters: [{ id: 'moclo_ladder', name: 'Ladder', type: 'string' }] }
+    ] as any });
+    const raw = book({ parameterList: rawSheet('parameterList', ['parameterId', ...LIST], [['ladder', 'MoClo', 'Ladder', 'Text', '', '']]) });
+    expect(errorsOf(planWorkbook(raw, catalog, options))['parameterList:2']).toContain('No parameter has id “ladder”.');
   });
 });
 
@@ -181,20 +186,20 @@ describe('unticked rows: ids are minted again for what is actually applied', () 
   const METHOD = ['Protein Quantification', 'Method', 'Dropdown', 'BCA Assay; Bradford', ''];
   const onMethod = ['BCA', 'Assay', 'Dropdown', 'Standard; Micro', '"Protein Quantification"."Method"=="BCA Assay"'];
 
-  it('without the first set’s “Assay” the second takes the plain id, and its condition still resolves', async () => {
+  it('without the first set’s “Assay” the second set’s own id is unchanged, and its condition still resolves', async () => {
     const { summary, calls } = await run(staging([PQ_ASSAY, METHOD, onMethod]), empty, { 'parameterList:2': false });
     expect(summary.rowErrors).toEqual({});
     const written = writtenSets(calls);
-    expect(written['Protein Quantification'].map((p) => p.id)).toEqual(['method']);
-    expect(written.BCA.map((p) => p.id)).toEqual(['assay']);
-    expect(written.BCA[0].showIf).toEqual({ parameterId: 'method', parameterSetId: 'new-set-1', op: 'eq', optionIds: ['bca_assay'] });
+    expect(written['Protein Quantification'].map((p) => p.id)).toEqual(['protein_quantification_method']);
+    expect(written.BCA.map((p) => p.id)).toEqual(['bca_assay']);
+    expect(written.BCA[0].showIf).toEqual({ parameterId: 'protein_quantification_method', parameterSetId: 'new-set-1', op: 'eq', optionIds: ['bca_assay'] });
     expect(calls.filter((c) => c[0] === 'createService').map((c) => (c[1] as any).parameterSetIds)).toContainEqual(['new-set-1', 'new-set-2']);
   });
 
-  it('with it ticked the same workbook mints assay and assay_2', async () => {
+  it('with it ticked the same workbook mints one prefixed id per set', async () => {
     const { summary, calls } = await run(staging([PQ_ASSAY, METHOD, onMethod]), empty);
     expect(summary.rowErrors).toEqual({});
-    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['assay_2']);
+    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['bca_assay']);
   });
 
   it('a condition that names the unticked parameter itself is blocked, never pointed at the wrong “assay”', async () => {
@@ -206,10 +211,10 @@ describe('unticked rows: ids are minted again for what is actually applied', () 
     expect(writtenSets(calls).BCA).toBeUndefined();
   });
 
-  it('unticking the Operations row does not change the ids: the sets are still kept apart', async () => {
+  it('unticking the Operations row does not change the ids: the sets are prefixed apart regardless', async () => {
     const { summary, calls } = await run(staging(), empty, { 'operations:2': false });
     expect(summary.rowErrors).toEqual({});
-    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['assay_2']);
+    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['bca_assay']);
   });
 });
 
@@ -217,12 +222,12 @@ describe('one set already stored with the id, the other getting it from this upl
   const stored = (operations: any[] = []): CatalogSnapshot => catalogOf({ sets: [{ id: 'pq', name: 'Protein Quantification', parameters: [assay()] }], operations });
   const bcaRow = ['BCA', 'Assay', 'Text', '', ''];
 
-  it('a new operation on both: the new set’s parameter is assay_2', async () => {
+  it('a new operation on both: the new set’s parameter is bca_assay', async () => {
     const raw = book({ operations: rawSheet('operations', OPERATIONS, [['Assay', 'Protein Quantification', 'Protein Quantification', 'BCA']]), parameterList: rawSheet('parameterList', LIST, [bcaRow]) });
     const { plan, summary, calls } = await run(raw, stored());
     expect(errorsOf(plan)).toEqual({});
     expect(summary.rowErrors).toEqual({});
-    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['assay_2']);
+    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['bca_assay']);
     expect((calls.find((c) => c[0] === 'createService')![1] as any).parameterSetIds).toEqual(['pq', 'new-set-1']);
   });
 
@@ -231,7 +236,7 @@ describe('one set already stored with the id, the other getting it from this upl
     const { plan, summary, calls } = await run(raw, stored([op('op1', 'Protein Quantification', ['pq'])]));
     expect(errorsOf(plan)).toEqual({});
     expect(summary.rowErrors).toEqual({});
-    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['assay_2']);
+    expect(writtenSets(calls).BCA.map((p) => p.id)).toEqual(['bca_assay']);
     expect(calls.find((c) => c[0] === 'updateService')).toEqual(['updateService', 'op1', { parameterSetIds: ['pq', 'new-set-1'] }]);
   });
 
@@ -243,7 +248,7 @@ describe('one set already stored with the id, the other getting it from this upl
     const { plan, summary, calls } = await run(book({ parameterList: rawSheet('parameterList', LIST, [['Protein Quantification', 'Assay', 'Text', '', '']]) }), catalog);
     expect(errorsOf(plan)).toEqual({});
     expect(summary.rowErrors).toEqual({});
-    expect(calls).toEqual([['updateParameterSet', 'pq', { parameters: [expect.objectContaining({ id: 'assay_2', name: 'Assay' })] }]]);
+    expect(calls).toEqual([['updateParameterSet', 'pq', { parameters: [expect.objectContaining({ id: 'protein_quantification_assay', name: 'Assay' })] }]]);
   });
 
   it('an operation that already uses both sets, each given the parameter by this upload', async () => {
@@ -253,10 +258,10 @@ describe('one set already stored with the id, the other getting it from this upl
     });
     const { summary, calls } = await run(book({ parameterList: rawSheet('parameterList', LIST, [PQ_ASSAY, BCA_ASSAY]) }), catalog);
     expect(summary.rowErrors).toEqual({});
-    expect((calls.find((c) => c[1] === 'pq')![2] as any).parameters.map((p: any) => p.id)).toEqual(['assay']);
+    expect((calls.find((c) => c[1] === 'pq')![2] as any).parameters.map((p: any) => p.id)).toEqual(['protein_quantification_assay']);
     const bca = (calls.find((c) => c[1] === 'bca')![2] as any).parameters;
-    expect(bca.map((p: any) => p.id)).toEqual(['assay_2']);
-    expect(bca[0].showIf).toEqual({ parameterId: 'assay', parameterSetId: 'pq', op: 'eq', optionIds: ['bca_assay'] });
+    expect(bca.map((p: any) => p.id)).toEqual(['bca_assay']);
+    expect(bca[0].showIf).toEqual({ parameterId: 'protein_quantification_assay', parameterSetId: 'pq', op: 'eq', optionIds: ['bca_assay'] });
   });
 
   it('an operation whose row takes it off the other set is still on it while the set is written', async () => {
@@ -267,7 +272,7 @@ describe('one set already stored with the id, the other getting it from this upl
     const raw = book({ operations: rawSheet('operations', ['id', 'parameterSet1'], [['op1', 'Protein Quantification']]), parameterList: rawSheet('parameterList', LIST, [['Protein Quantification', 'Assay', 'Text', '', '']]) });
     const { summary, calls } = await run(raw, catalog);
     expect(summary.rowErrors).toEqual({});
-    expect((calls.find((c) => c[0] === 'updateParameterSet')![2] as any).parameters.map((p: any) => p.id)).toEqual(['assay_2']);
+    expect((calls.find((c) => c[0] === 'updateParameterSet')![2] as any).parameters.map((p: any) => p.id)).toEqual(['protein_quantification_assay']);
   });
 });
 

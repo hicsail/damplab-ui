@@ -207,8 +207,8 @@ describe('applying: conditions are written with the ids the upload produced (rul
     expect(summary.rowErrors).toEqual({});
     expect(calls.map((c) => c[0])).toEqual(['updateParameterSet']);
     const parameters = (calls[0][2] as any).parameters;
-    expect(parameters.map((p: any) => p.id)).toEqual(['sample_type', 'lysis', 'bead_size', 'bead_material']);
-    expect(byId(parameters, 'bead_material').showIf).toEqual({ parameterId: 'bead_size', op: 'gt', value: 0.5 });
+    expect(parameters.map((p: any) => p.id)).toEqual(['sample_type', 'lysis', 'extraction_bead_size', 'extraction_bead_material']);
+    expect(byId(parameters, 'extraction_bead_material').showIf).toEqual({ parameterId: 'extraction_bead_size', op: 'gt', value: 0.5 });
     expect(byId(parameters, 'lysis').showIf).toEqual({ parameterId: 'sample_type', op: 'eq', optionIds: ['yeast'] });
   });
 
@@ -221,11 +221,11 @@ describe('applying: conditions are written with the ids the upload produced (rul
       ['Extraction', '', 'Bead material', 'Text', '', '"Bead  size">0.5']
     ]);
     const both = await run(raw, { 'parameterList:2': true, 'parameterList:3': true });
-    expect(byId((both.calls[0][2] as any).parameters, 'bead_material').showIf).toEqual({ parameterId: 'bead_size_2', op: 'gt', value: 0.5 });
+    expect(byId((both.calls[0][2] as any).parameters, 'extraction_bead_material').showIf).toEqual({ parameterId: 'extraction_bead_size_2', op: 'gt', value: 0.5 });
     const second = await run(raw, { 'parameterList:2': false, 'parameterList:3': true });
     expect(second.summary.rowErrors).toEqual({});
-    expect((second.calls[0][2] as any).parameters.map((p: any) => p.id)).toEqual(['sample_type', 'lysis', 'bead_size', 'bead_material']);
-    expect(byId((second.calls[0][2] as any).parameters, 'bead_material').showIf).toEqual({ parameterId: 'bead_size', op: 'gt', value: 0.5 });
+    expect((second.calls[0][2] as any).parameters.map((p: any) => p.id)).toEqual(['sample_type', 'lysis', 'extraction_bead_size', 'extraction_bead_material']);
+    expect(byId((second.calls[0][2] as any).parameters, 'extraction_bead_material').showIf).toEqual({ parameterId: 'extraction_bead_size', op: 'gt', value: 0.5 });
   });
 
   it('a row whose provider was unticked is not written and says why; the rest of its set still is', async () => {
@@ -238,7 +238,7 @@ describe('applying: conditions are written with the ids the upload produced (rul
       { 'parameterList:2': false }
     );
     expect(summary.rowErrors).toEqual({ 'parameterList:3': 'Parameter “Bead size” was not created.' });
-    expect((calls[0][2] as any).parameters.map((p: any) => p.id)).toEqual(['sample_type', 'lysis', 'wash']);
+    expect((calls[0][2] as any).parameters.map((p: any) => p.id)).toEqual(['sample_type', 'lysis', 'extraction_wash']);
     expect(summary.sheets.parameterList).toMatchObject({ created: 1, failed: 1 });
   });
 
@@ -254,8 +254,8 @@ describe('applying: conditions are written with the ids the upload produced (rul
     expect((calls[0][1] as any).name).toBe('Cleanup');
     const method = (calls[0][1] as any).parameters[0];
     const optionId = (name: string): string => method.options.find((o: any) => o.name === name).id;
-    expect(byId((calls[1][2] as any).parameters, 'wash').showIf).toEqual({ parameterId: 'method', parameterSetId: 'new-createParameterSet-1', op: 'eq', optionIds: [optionId('Beads')] });
-    expect(byId((calls[2][2] as any).parameters, 'polish').showIf).toEqual({ parameterId: 'method', parameterSetId: 'new-createParameterSet-1', op: 'eq', optionIds: [optionId('Column')] });
+    expect(byId((calls[1][2] as any).parameters, 'extraction_wash').showIf).toEqual({ parameterId: 'cleanup_method', parameterSetId: 'new-createParameterSet-1', op: 'eq', optionIds: [optionId('Beads')] });
+    expect(byId((calls[2][2] as any).parameters, 'polish').showIf).toEqual({ parameterId: 'cleanup_method', parameterSetId: 'new-createParameterSet-1', op: 'eq', optionIds: [optionId('Column')] });
     expect(JSON.stringify(calls)).not.toContain('new:Cleanup');
   });
 
@@ -269,10 +269,10 @@ describe('applying: conditions are written with the ids the upload produced (rul
     ]));
     expect(summary.rowErrors).toEqual({ 'parameterList:2': 'Parameter “B1” was not created.' });
     expect(calls.map((c) => [c[0], (c[1] as any).name, (c[1] as any).parameters.map((p: any) => p.id)])).toEqual([
-      ['createParameterSet', 'Alpha', ['a2']],
-      ['createParameterSet', 'Beta', ['b1', 'b2']]
+      ['createParameterSet', 'Alpha', ['alpha_a2']],
+      ['createParameterSet', 'Beta', ['beta_b1', 'beta_b2']]
     ]);
-    expect(byId((calls[1][1] as any).parameters, 'b2').showIf).toEqual({ parameterId: 'a2', parameterSetId: 'new-createParameterSet-1', op: 'eq', value: 'x' });
+    expect(byId((calls[1][1] as any).parameters, 'beta_b2').showIf).toEqual({ parameterId: 'alpha_a2', parameterSetId: 'new-createParameterSet-1', op: 'eq', value: 'x' });
   });
 
   it('two new sets whose conditions form a loop are refused when planned', () => {
