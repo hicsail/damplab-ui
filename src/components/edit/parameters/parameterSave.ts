@@ -60,17 +60,24 @@ const isStoredTableUntouched = (edited: EditableParameter | undefined, saved: an
   return !!stored && stored.definition !== undefined && isTableType(stored.type) && isTableType(saved?.type) && stored.definition === tableDefinitionOf(saved);
 };
 
+/** How a blank id is minted. The set editor passes both; the operation editor passes neither and keeps today's rule. */
+export interface IdMinting {
+  baseIdOf?: (parameter: Record<string, any>) => string;
+  reservedIds?: Iterable<string>;
+}
+
 export function prepareParametersForSave(
   parameters: ReadonlyArray<EditableParameter>,
   isIdLocked?: (p: EditableParameter) => boolean,
-  conditionContext: ConditionContext = NO_CONDITION_CONTEXT
+  conditionContext: ConditionContext = NO_CONDITION_CONTEXT,
+  minting: IdMinting = {}
 ): { parameters: any[]; errors: string[] } {
   const columnErrors: string[] = [];
   const normalized = parameters.map((parameter, index) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { _dragKey, _showIfText, _columnsText, _storedTable, ...rest } = parameter;
     const next: Record<string, any> = { ...rest };
-    if (!next.id || String(next.id).trim() === '') next.id = idFromName(next.name ?? '');
+    if (!next.id || String(next.id).trim() === '') next.id = minting.baseIdOf ? minting.baseIdOf(next) : idFromName(next.name ?? '');
     // Stored trimmed; a blank one is not stored. Only a Number carries a
     // validation and only a dropdown a display — the server refuses anything else.
     if (typeof next.validation === 'string') next.validation = next.validation.trim();
@@ -123,7 +130,7 @@ export function prepareParametersForSave(
   const locked = parameters.map((p) => isIdLocked?.(p) === true);
   const reservedIds = normalized.filter((_, index) => locked[index]).map((p) => p.id).filter((id): id is string => !!id);
   const unlockedWithIndex = normalized.map((p, index) => ({ p, index })).filter(({ index }) => !locked[index]);
-  const dedupedUnlocked = makeUniqueIds(unlockedWithIndex.map(({ p }) => p), reservedIds);
+  const dedupedUnlocked = makeUniqueIds(unlockedWithIndex.map(({ p }) => p), [...reservedIds, ...(minting.reservedIds ?? [])]);
 
   const unique = normalized.slice();
   unlockedWithIndex.forEach(({ index }, k) => {

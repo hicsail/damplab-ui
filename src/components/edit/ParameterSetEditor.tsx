@@ -47,7 +47,7 @@ export default function ParameterSetEditor({
   const handleSave = () => {
     // Same predicate passed to ParameterListEditor below, so a new parameter
     // colliding with a saved id is the one renamed — never the saved one (C4).
-    const { payload, errors } = parameterSetPayload({ name, description, parameters, isIdLocked, conditionContext });
+    const { payload, errors } = parameterSetPayload({ name, description, parameters, isIdLocked, conditionContext, setsLoaded: setsData !== undefined });
     if (!payload) {
       setLocalError(errors.join(' '));
       return;
