@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NotionStatusView } from './NotionStatusPanel';
+import { ApolloError } from '@apollo/client/index.js';
+import { GraphQLError } from 'graphql';
+import { NotionStatusView, retryThenRefresh } from './NotionStatusPanel';
 
 const decode = (s: string) => s.replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const text = (el: React.ReactElement) => decode(renderToStaticMarkup(el).replace(/<style[^>]*>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
@@ -52,6 +54,13 @@ describe('NotionStatusView', () => {
     const out = text(<NotionStatusView {...base} error="1 file still could not be copied to Notion: a.png." pending={[{ id: 'r2', name: 'A', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: ['k1'] } as never]} />);
     expect(out).toContain('1 file still could not be copied to Notion: a.png.');
   });
+  it('shows a refusal even when the refetched list is empty, once (F55)', () => {
+    const msg = 'This report is already in Notion.';
+    const out = text(<NotionStatusView {...base} pending={[]} error={msg} />);
+    expect(out.split(msg).length - 1).toBe(1);
+    const listed = text(<NotionStatusView {...base} error={msg} pending={[{ id: 'r2', name: 'A', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: ['k1'] } as never]} />);
+    expect(listed.split(msg).length - 1).toBe(1);
+  });
   it('lists each status mismatch and missing column once, as the backend sends them (A10, F36, F38)', () => {
     const mismatch = ['Notion has a Status "On hold" Canvas does not know', 'Canvas has "Completed" but Notion does not'];
     const status = { configured: true, error: null, missingProperties: ['Workaround', 'Files'], statusMismatches: mismatch } as never;
@@ -75,5 +84,56 @@ describe('NotionStatusView', () => {
     expect(out).toContain('may be incomplete: pending down');
     const only = text(<NotionStatusView {...base} pendingError="pending down" />);
     expect(only).not.toContain('Could not check the Notion connection');
+  });
+});
+
+describe('retryThenRefresh: what the panel runs for one Retry (F55)', () => {
+  const a = { key: 'bugs/r2/attachments/u1-a.png', filename: 'a.png' };
+  const b = { key: 'bugs/r2/attachments/u2-b.png', filename: 'b.png' };
+  const refusalText = '1 file still could not be copied to Notion: b.png.';
+  const refusal = new ApolloError({ graphQLErrors: [new GraphQLError(refusalText, { extensions: { code: 'SERVICE_UNAVAILABLE' } })] });
+  /** A stand-in server holding one linked report with a.png and b.png pending, and the panel's state around it. */
+  const world = () => {
+    const w = {
+      stored: [a.key, b.key],
+      list: [] as never[],
+      error: null as string | null,
+      onRetried: vi.fn(),
+      report: () => ({ id: 'r2', name: 'Shot lost', reporterName: 'Pat', createdAt: '2026-11-01T00:00:00Z', notionPageId: 'p2', notionFilesPending: [...w.stored], attachments: [a, b] }) as never,
+      refetch: async () => { w.list = w.stored.length ? [w.report()] : []; },
+      setError: (m: string | null) => { w.error = m; },
+      render: () => text(<NotionStatusView {...base} pending={w.list} error={w.error} />)
+    };
+    w.list = [w.report()];
+    return w;
+  };
+
+  it('refetches after a refused Retry: the file it copied leaves the line, and the refusal stays', async () => {
+    const w = world();
+    expect(w.render()).toContain('2 files not copied to Notion: a.png, b.png');
+    // a.png copies on this Retry, b.png is refused again: the server pulls a.png, then refuses
+    const retry = async () => { w.stored = [b.key]; throw refusal; };
+    await expect(retryThenRefresh({ retry, refetch: w.refetch, onRetried: w.onRetried, setError: w.setError })).resolves.toBeUndefined();
+    const out = w.render();
+    expect(out).toContain('1 file not copied to Notion: b.png');
+    expect(out).toContain(refusalText);
+    expect(out).not.toContain('a.png');
+    expect(w.onRetried).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the refusal when the refetch itself fails, and still tells the page', async () => {
+    const w = world();
+    const refetch = async () => { throw new ApolloError({ networkError: new Error('offline') }); };
+    await expect(retryThenRefresh({ retry: async () => { throw refusal; }, refetch, onRetried: w.onRetried, setError: w.setError })).resolves.toBeUndefined();
+    expect(w.error).toBe(refusalText);
+    expect(w.onRetried).toHaveBeenCalledTimes(1);
+  });
+  it('refetches after a Retry that worked: the report leaves the list and an earlier refusal is cleared', async () => {
+    const w = world();
+    w.error = refusalText;
+    await retryThenRefresh({ retry: async () => { w.stored = []; }, refetch: w.refetch, onRetried: w.onRetried, setError: w.setError });
+    const out = w.render();
+    expect(out).not.toContain('Not fully in Notion');
+    expect(out).not.toContain(refusalText);
+    expect(w.onRetried).toHaveBeenCalledTimes(1);
   });
 });

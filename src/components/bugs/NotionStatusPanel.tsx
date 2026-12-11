@@ -74,11 +74,32 @@ export function NotionStatusView({ status, probe, pending, probing, retrying, er
               </ListItem>
             ))}
           </List>
-          {error && <Typography color="error" variant="caption">{error}</Typography>}
         </Alert>
       )}
+      {/* Outside the list: a refused Retry's list may refetch empty (F55). */}
+      {error && <Typography color="error" variant="caption">{error}</Typography>}
     </Stack>
   );
+}
+
+/**
+ * One Retry, as the panel runs it (F55). Whether the server resolved or refused, the list is refetched and the page
+ * told: a refused Retry may still have copied some files, and the list must stop naming them. The refusal is set
+ * first and stays; a failed refetch never replaces it (the query's own error warns about that).
+ */
+export async function retryThenRefresh({ retry, refetch, onRetried, setError }: {
+  retry: () => Promise<unknown>;
+  refetch: () => Promise<unknown>;
+  onRetried: () => void;
+  setError: (message: string | null) => void;
+}): Promise<void> {
+  setError(null);
+  try { await retry(); }
+  catch (e) { setError(bugActionError(e, 'retry this report', '')); }
+  finally {
+    await refetch().catch(() => undefined);
+    onRetried();
+  }
 }
 
 /** Staff only; Bugs.tsx wraps it in <Can permission={PERMISSIONS.BugBacklogView}>. */
@@ -104,11 +125,7 @@ export default function NotionStatusPanel({ onRetried }: { onRetried: () => void
       setProbing(false);
     }
   };
-  const retryOne = async (id: string) => {
-    setError(null);
-    try { await retry({ variables: { bugReportId: id } }); await pending.refetch(); onRetried(); }
-    catch (e) { setError(bugActionError(e, 'retry this report', '')); }
-  };
+  const retryOne = (id: string) => retryThenRefresh({ retry: () => retry({ variables: { bugReportId: id } }), refetch: () => pending.refetch(), onRetried, setError });
 
   return (
     <NotionStatusView status={data?.bugTrackerStatus} probe={probe} pending={pending.data?.bugReportsPendingNotion ?? []}
