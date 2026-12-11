@@ -7,7 +7,8 @@ import { RETRY_BUG_TO_NOTION } from '../../gql/mutations';
 import { bugActionError } from '../../utils/bugErrors';
 import { formatGqlError } from '../../utils/gqlError';
 
-type Pending = Pick<BugReport, 'id' | 'name' | 'reporterName' | 'createdAt'>;
+type Pending = Pick<BugReport, 'id' | 'name' | 'reporterName' | 'createdAt'> & Partial<Pick<BugReport, 'notionFilesPending'>>;
+const filesNote = (r: Pending): string => { const n = r.notionFilesPending?.length ?? 0; return n ? ` · ${n} file${n === 1 ? '' : 's'} not copied to Notion` : ''; };
 const ability = (probe: BugTrackerStatus | null, ok?: boolean) => (probe ? (ok ? 'ok' : 'failed') : 'not tested');
 
 /** Presentational half: R13 "not connected", R3 "Not yet in Notion" with Retry, D4 "Run write test". */
@@ -63,7 +64,7 @@ export function NotionStatusView({ status, probe, pending, probing, retrying, er
           <List dense>
             {pending.map((r) => (
               <ListItem key={r.id} secondaryAction={<Button size="small" disabled={retrying} onClick={() => onRetry(r.id)}>Retry</Button>}>
-                <ListItemText primary={r.name} secondary={`${r.reporterName ?? 'Unknown'} · ${new Date(r.createdAt).toLocaleString()}`} />
+                <ListItemText primary={r.name} secondary={`${r.reporterName ?? 'Unknown'} · ${new Date(r.createdAt).toLocaleString()}${filesNote(r)}`} />
               </ListItem>
             ))}
           </List>

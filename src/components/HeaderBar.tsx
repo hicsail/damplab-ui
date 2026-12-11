@@ -32,7 +32,7 @@ import AppNavDrawer from "./AppNavDrawer";
 import LoadCanvasButton from "./LoadCanvasButton";
 import SaveCanvasButton from "./SaveCanvasButton";
 import NotificationBell from "./NotificationBell";
-import ReportBugDialog from "./ReportBugDialog";
+import { useReportBug } from "../contexts/ReportBug";
 import { APP_VERSION } from "../utils/appVersion";
 import "../styles/resubmit.css";
 
@@ -66,8 +66,7 @@ export default function HeaderBar() {
   const isActualStaff = canFor(realUserProps, PERMISSIONS.CustomersManage);
   const isStaff = Boolean(userProps?.isDamplabStaff);
   const { can } = usePermissions();
-  const [reportOpen, setReportOpen] = useState(false);
-  const [reportUrl, setReportUrl] = useState("");
+  const { openReport } = useReportBug();
   const [viewMenuAnchor, setViewMenuAnchor] = useState<HTMLElement | null>(
     null,
   );
@@ -277,10 +276,7 @@ export default function HeaderBar() {
                 <IconButton
                   aria-label="Report a bug or idea"
                   sx={{ color: "white" }}
-                  onClick={() => {
-                    setReportUrl(window.location.href);
-                    setReportOpen(true);
-                  }}
+                  onClick={openReport}
                 >
                   <BugReportOutlinedIcon />
                 </IconButton>
@@ -414,11 +410,6 @@ export default function HeaderBar() {
         </Toolbar>
       </AppBar>
       <AppNavDrawer open={navOpen} onClose={() => setNavOpen(false)} />
-      <ReportBugDialog
-        open={reportOpen}
-        onClose={() => setReportOpen(false)}
-        initialUrl={reportUrl}
-      />
       <Toolbar />
       <Snackbar
         open={snackbarOpen}

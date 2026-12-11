@@ -8,7 +8,7 @@ import { GET_BUG_FORM_OPTIONS, GET_BUG_ITEMS } from '../gql/queries';
 import type { BugItem } from '../gql/graphql';
 import { Can } from '../components/PermissionGate';
 import { PERMISSIONS, usePermissions } from '../hooks/usePermissions';
-import ReportBugDialog from '../components/ReportBugDialog';
+import { useReportBug } from '../contexts/ReportBug';
 import BugFilterBar from '../components/bugs/BugFilterBar';
 import BugTable from '../components/bugs/BugTable';
 import BugBoard from '../components/bugs/BugBoard';
@@ -28,7 +28,7 @@ export default function Bugs() {
   const { data: optionsData } = useQuery(GET_BUG_FORM_OPTIONS);
   const defaultEnv = staff ? optionsData?.bugFormOptions?.canvasEnv ?? null : null;
   const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_STORAGE_KEY) === 'board' ? 'board' : 'table'));
-  const [reportOpen, setReportOpen] = useState(false);
+  const { openReport } = useReportBug();
 
   const items: BugItem[] = data?.bugItems ?? [];
   const filters = useMemo(() => parseBugFilters(params, { defaultEnv }), [params, defaultEnv]);
@@ -51,7 +51,7 @@ export default function Bugs() {
             <ToggleButton value="board">Board</ToggleButton>
           </ToggleButtonGroup>
           <Tooltip title="Refresh"><IconButton onClick={() => refetch()}><RefreshIcon /></IconButton></Tooltip>
-          <Button variant="contained" startIcon={<BugReportIcon />} onClick={() => setReportOpen(true)}>Report</Button>
+          <Button variant="contained" startIcon={<BugReportIcon />} onClick={openReport}>Report</Button>
         </Stack>
       </Stack>
       <Typography color="text.secondary">
@@ -63,7 +63,6 @@ export default function Bugs() {
       {error && <Alert severity="error">Could not load the tracker: {formatGqlError(error)}</Alert>}
       {view === 'table' ? <BugTable items={visible} staff={staff} onOpen={open} /> : <BugBoard items={visible} onOpen={open} />}
       <BugDetailDrawer id={params.get('id')} onClose={() => { const p = new URLSearchParams(params); p.delete('id'); setParams(p, { replace: true }); }} />
-      <ReportBugDialog open={reportOpen} onClose={() => setReportOpen(false)} initialUrl={typeof window !== 'undefined' ? window.location.href : ''} />
     </Stack>
   );
 }

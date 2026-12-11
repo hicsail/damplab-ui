@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BugDetailView, CommentField } from './BugDetailDrawer';
+import { BugDetailView, CommentComposer, CommentField } from './BugDetailDrawer';
 import { BugSeverity, BugStatus, BugType, CanvasEnv, type BugItemDetail } from '../../gql/graphql';
 
 const detail = (over: Partial<BugItemDetail['item']> = {}): BugItemDetail => ({
@@ -82,5 +82,21 @@ describe('CommentField (F13)', () => {
     const forId = /<label[^>]*for="([^"]+)"[^>]*>Add a comment/.exec(out)?.[1];
     expect(forId).toBeTruthy();
     expect(out).toMatch(new RegExp(`<textarea[^>]*id="${forId}"`));
+  });
+});
+
+describe('CommentComposer while posting (F49)', () => {
+  const props = { body: 'hi', files: [new File(['x'], 'a.png', { type: 'image/png' })], posting: false, problems: [] as string[], error: null, onBody: () => undefined, onPick: () => undefined, onRemove: () => undefined, onPaste: () => undefined, onPost: () => undefined };
+  it('takes pastes, removals and typing when idle', () => {
+    const out = html(<CommentComposer {...props} />);
+    expect(out).not.toMatch(/<textarea[^>]*disabled/);
+    expect(out).toMatch(/class="[^"]*MuiChip-deleteIcon/);
+    expect((CommentComposer(props) as React.ReactElement<any>).props.onPaste).toBeTypeOf('function');
+  });
+  it('locks the text, the paste and the file removal while the comment posts', () => {
+    const out = html(<CommentComposer {...props} posting />);
+    expect(out).toMatch(/<textarea[^>]*disabled/);
+    expect(out).not.toMatch(/class="[^"]*MuiChip-deleteIcon/);
+    expect((CommentComposer({ ...props, posting: true }) as React.ReactElement<any>).props.onPaste).toBeUndefined();
   });
 });

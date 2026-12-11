@@ -100,9 +100,9 @@ export function BugDetailView({ detail, staff, commentBox }: { detail: BugItemDe
 }
 
 /** The id ties the visible label to the textarea, so it is found by name (F13). */
-export function CommentField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function CommentField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
   return (
-    <TextField id="bug-comment-body" label="Add a comment" multiline minRows={3} value={value} onChange={(e) => onChange(e.target.value)} inputProps={{ maxLength: COMMENT_MAX }}
+    <TextField id="bug-comment-body" label="Add a comment" multiline minRows={3} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} inputProps={{ maxLength: COMMENT_MAX }}
       helperText={`${value.length}/${COMMENT_MAX}`} fullWidth />
   );
 }
@@ -147,16 +147,27 @@ function CommentBox({ id, onPosted }: { id: string; onPosted: () => void }) {
   };
 
   return (
-    <Stack spacing={1} onPaste={onPaste}>
-      <CommentField value={body} onChange={setBody} />
+    <CommentComposer body={body} files={files} posting={posting} problems={problems} error={error} onBody={setBody} onPick={(picked) => setFileList([...files, ...picked])}
+      onRemove={(i) => setFileList(files.filter((_, j) => j !== i))} onPaste={onPaste} onPost={post} />
+  );
+}
+
+/** Presentational half. While a comment posts, typing, pasting and removing files are locked: post() already captured the lists (F49). */
+export function CommentComposer({ body, files, posting, problems, error, onBody, onPick, onRemove, onPaste, onPost }: {
+  body: string; files: File[]; posting: boolean; problems: string[]; error: string | null;
+  onBody: (v: string) => void; onPick: (files: File[]) => void; onRemove: (i: number) => void; onPaste: (e: ClipboardEvent) => void; onPost: () => void;
+}) {
+  return (
+    <Stack spacing={1} onPaste={posting ? undefined : onPaste}>
+      <CommentField value={body} onChange={onBody} disabled={posting} />
       <Stack direction="row" spacing={1} alignItems="center">
-        <Button component="label" size="small" startIcon={<AttachFileIcon />}>
+        <Button component="label" size="small" disabled={posting} startIcon={<AttachFileIcon />}>
           Attach (up to {MAX_COMMENT_FILES} per comment)
-          <input type="file" hidden multiple onChange={(e) => { setFileList([...files, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />
+          <input type="file" hidden multiple onChange={(e) => { onPick(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         </Button>
-        {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={() => setFileList(files.filter((_, j) => j !== i))} />)}
+        {files.map((f, i) => <Chip key={`${f.name}-${i}`} size="small" label={f.name} onDelete={posting ? undefined : () => onRemove(i)} />)}
         <Box sx={{ flex: 1 }} />
-        <Button variant="contained" size="small" disabled={posting || !body.trim() || problems.length > 0} onClick={post}>{posting ? 'Posting…' : 'Comment'}</Button>
+        <Button variant="contained" size="small" disabled={posting || !body.trim() || problems.length > 0} onClick={onPost}>{posting ? 'Posting…' : 'Comment'}</Button>
       </Stack>
       {problems.map((p) => <Typography key={p} variant="caption" color="error">{p}</Typography>)}
       {error && <Alert severity="error">{error}</Alert>}

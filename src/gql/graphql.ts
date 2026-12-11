@@ -424,6 +424,8 @@ export type BugReport = {
   hasWorkaround?: Maybe<Scalars['Boolean']['output']>;
   id: Scalars['ID']['output'];
   name?: Maybe<Scalars['String']['output']>;
+  /** Staff: attachment keys that were not copied to Notion yet */
+  notionFilesPending?: Maybe<Array<Scalars['String']['output']>>;
   notionPageId?: Maybe<Scalars['String']['output']>;
   otherNotes?: Maybe<Scalars['String']['output']>;
   proposedIdea?: Maybe<Scalars['String']['output']>;

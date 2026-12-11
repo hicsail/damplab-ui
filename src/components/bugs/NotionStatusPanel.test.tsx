@@ -34,6 +34,16 @@ describe('NotionStatusView', () => {
     expect(out).toContain('Broken invoice');
     expect(out).toContain('Retry');
   });
+  it('lists a report whose files were not copied, with a Retry (F46)', () => {
+    const out = text(<NotionStatusView {...base} pending={[{ id: 'r2', name: 'Shot lost', reporterName: 'Pat', createdAt: '2026-11-01T00:00:00Z', notionPageId: 'p2', notionFilesPending: ['k1', 'k2'] } as never]} />);
+    expect(out).toContain('Shot lost');
+    expect(out).toContain('2 files not copied to Notion');
+    expect(out).toContain('Retry');
+  });
+  it('says "1 file" for one file, and nothing about files when none are pending (F46)', () => {
+    expect(text(<NotionStatusView {...base} pending={[{ id: 'r2', name: 'A', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: ['k1'] } as never]} />)).toContain('1 file not copied to Notion');
+    expect(text(<NotionStatusView {...base} pending={[{ id: 'r1', name: 'B', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: [] } as never]} />)).not.toContain('not copied');
+  });
   it('lists each status mismatch and missing column once, as the backend sends them (A10, F36, F38)', () => {
     const mismatch = ['Notion has a Status "On hold" Canvas does not know', 'Canvas has "Completed" but Notion does not'];
     const status = { configured: true, error: null, missingProperties: ['Workaround', 'Files'], statusMismatches: mismatch } as never;
