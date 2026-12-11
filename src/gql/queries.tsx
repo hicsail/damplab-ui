@@ -1456,7 +1456,7 @@ export const GET_BUG_TRACKER_STATUS = gql`
 
 export const GET_BUG_REPORTS_PENDING_NOTION = gql`
   query BugReportsPendingNotion {
-    bugReportsPendingNotion { id name type createdAt reporterName notionPageId notionFilesPending }
+    bugReportsPendingNotion { id name type createdAt reporterName notionPageId notionFilesPending attachments { key filename } }
   }
 `;
 

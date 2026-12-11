@@ -30,19 +30,27 @@ describe('NotionStatusView', () => {
   });
   it('lists reports not yet in Notion with a Retry each (R3)', () => {
     const out = text(<NotionStatusView {...base} pending={[{ id: 'r1', name: 'Broken invoice', reporterName: 'Pat', createdAt: '2026-11-01T00:00:00Z' } as never]} />);
-    expect(out).toContain('Not yet in Notion (1)');
+    expect(out).toContain('Not fully in Notion (1)');
     expect(out).toContain('Broken invoice');
     expect(out).toContain('Retry');
   });
   it('lists a report whose files were not copied, with a Retry (F46)', () => {
     const out = text(<NotionStatusView {...base} pending={[{ id: 'r2', name: 'Shot lost', reporterName: 'Pat', createdAt: '2026-11-01T00:00:00Z', notionPageId: 'p2', notionFilesPending: ['k1', 'k2'] } as never]} />);
     expect(out).toContain('Shot lost');
-    expect(out).toContain('2 files not copied to Notion');
+    expect(out).toContain('2 files not copied to Notion: k1, k2');
     expect(out).toContain('Retry');
   });
   it('says "1 file" for one file, and nothing about files when none are pending (F46)', () => {
     expect(text(<NotionStatusView {...base} pending={[{ id: 'r2', name: 'A', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: ['k1'] } as never]} />)).toContain('1 file not copied to Notion');
     expect(text(<NotionStatusView {...base} pending={[{ id: 'r1', name: 'B', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: [] } as never]} />)).not.toContain('not copied');
+  });
+  it('names each file not copied, matched from the attachments, falling back to the key file name (F53)', () => {
+    const out = text(<NotionStatusView {...base} pending={[{ id: 'r2', name: 'Shot lost', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: ['bugs/r2/attachments/u1-shot.png', 'bugs/r2/attachments/u2-log.txt'], attachments: [{ key: 'bugs/r2/attachments/u1-shot.png', filename: 'Screen shot.png' }] } as never]} />);
+    expect(out).toContain('2 files not copied to Notion: Screen shot.png, u2-log.txt');
+  });
+  it('shows the reason a Retry failed beside the list (F53)', () => {
+    const out = text(<NotionStatusView {...base} error="1 file still could not be copied to Notion: a.png." pending={[{ id: 'r2', name: 'A', createdAt: '2026-11-01T00:00:00Z', notionFilesPending: ['k1'] } as never]} />);
+    expect(out).toContain('1 file still could not be copied to Notion: a.png.');
   });
   it('lists each status mismatch and missing column once, as the backend sends them (A10, F36, F38)', () => {
     const mismatch = ['Notion has a Status "On hold" Canvas does not know', 'Canvas has "Completed" but Notion does not'];

@@ -7,11 +7,17 @@ import { RETRY_BUG_TO_NOTION } from '../../gql/mutations';
 import { bugActionError } from '../../utils/bugErrors';
 import { formatGqlError } from '../../utils/gqlError';
 
-type Pending = Pick<BugReport, 'id' | 'name' | 'reporterName' | 'createdAt'> & Partial<Pick<BugReport, 'notionFilesPending'>>;
-const filesNote = (r: Pending): string => { const n = r.notionFilesPending?.length ?? 0; return n ? ` · ${n} file${n === 1 ? '' : 's'} not copied to Notion` : ''; };
+type Pending = Pick<BugReport, 'id' | 'name' | 'reporterName' | 'createdAt'> & Partial<Pick<BugReport, 'notionFilesPending' | 'attachments'>>;
+const keyFileName = (key: string): string => (key.split('/').pop() ?? key).trim() || key;
+const filesNote = (r: Pending): string => {
+  const keys = r.notionFilesPending ?? [];
+  if (!keys.length) return '';
+  const names = keys.map((k) => r.attachments?.find((a) => a?.key === k)?.filename || keyFileName(k));
+  return ` · ${keys.length} file${keys.length === 1 ? '' : 's'} not copied to Notion: ${names.join(', ')}`;
+};
 const ability = (probe: BugTrackerStatus | null, ok?: boolean) => (probe ? (ok ? 'ok' : 'failed') : 'not tested');
 
-/** Presentational half: R13 "not connected", R3 "Not yet in Notion" with Retry, D4 "Run write test". */
+/** Presentational half: R13 "not connected", R3 "Not fully in Notion" (no row, or files not copied) with Retry, D4 "Run write test". */
 export function NotionStatusView({ status, probe, pending, probing, retrying, error, statusError, pendingError, onRunProbe, onRetry }: {
   status?: (Pick<BugTrackerStatus, 'configured' | 'error'> & Partial<Pick<BugTrackerStatus, 'statusMismatches' | 'missingProperties'>>) | null;
   probe: BugTrackerStatus | null;
@@ -27,7 +33,7 @@ export function NotionStatusView({ status, probe, pending, probing, retrying, er
   return (
     <Stack spacing={1.5}>
       {statusError && <Alert severity="warning">Could not check the Notion connection: {statusError}</Alert>}
-      {pendingError && <Alert severity="warning">Could not load the reports not yet in Notion, so this list may be incomplete: {pendingError}</Alert>}
+      {pendingError && <Alert severity="warning">Could not load the reports not fully in Notion, so this list may be incomplete: {pendingError}</Alert>}
       {status && !status.configured && (
         <Alert severity="info">
           The bug tracker isn't connected to Notion yet. Reports are still saved in Canvas. Set NOTION_API_TOKEN, NOTION_BUG_DATA_SOURCE_ID and CANVAS_ENV on the backend.
@@ -60,7 +66,7 @@ export function NotionStatusView({ status, probe, pending, probing, retrying, er
       )}
       {pending.length > 0 && (
         <Alert severity="warning" icon={false}>
-          <Typography variant="subtitle2">Not yet in Notion ({pending.length})</Typography>
+          <Typography variant="subtitle2">Not fully in Notion ({pending.length})</Typography>
           <List dense>
             {pending.map((r) => (
               <ListItem key={r.id} secondaryAction={<Button size="small" disabled={retrying} onClick={() => onRetry(r.id)}>Retry</Button>}>

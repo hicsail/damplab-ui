@@ -24,7 +24,7 @@ describe('bug tracker GraphQL contracts', () => {
     expect(compact(GET_BUG_FORM_OPTIONS)).toContain('bugFormOptions { areas subAreas researchGroups maxUploadBytes canvasEnv }');
     expect(compact(GET_BUG_TRACKER_STATUS)).toContain('bugTrackerStatus(probeWrites: $probeWrites)');
     expect(compact(GET_BUG_TRACKER_STATUS)).toContain('missingProperties statusMismatches error');
-    expect(compact(GET_BUG_REPORTS_PENDING_NOTION)).toContain('bugReportsPendingNotion { id name type createdAt reporterName notionPageId notionFilesPending }');
+    expect(compact(GET_BUG_REPORTS_PENDING_NOTION)).toContain('bugReportsPendingNotion { id name type createdAt reporterName notionPageId notionFilesPending attachments { key filename } }');
     expect(compact(REPORT_BUG)).toContain('mutation ReportBug($input: ReportBugInput!) { reportBug(input: $input) { id notionPageId } }');
     expect(compact(RETRY_BUG_TO_NOTION)).toContain('retryBugToNotion(bugReportId: $bugReportId)');
     expect(compact(CREATE_BUG_COMMENT_UPLOAD_URLS)).toContain('createBugCommentUploadUrls(id: $id, files: $files)');
