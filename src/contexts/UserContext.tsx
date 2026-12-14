@@ -199,6 +199,8 @@ async function initKeycloak(): Promise<UserProps | null> {
   try {
     await keycloak.init({
       onLoad: "check-sso",
+      // The session-status iframe cleared the token on reload (any answer but "unchanged"), so requests went out with no token: "No token found".
+      checkLoginIframe: false,
       silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
     });
     const roles: string[] = keycloak.realmAccess?.roles ?? [];

@@ -43,6 +43,11 @@ services:
       - ACLID_API_URL=${ACLID_API_URL:-https://api.aclid.bio}
       - APP_BASE_URL=${APP_BASE_URL}
       - BIOSECURITY_HOMOLOGY_MODE=${BIOSECURITY_HOMOLOGY_MODE:-aclid}
+      # Notion bug tracker. Token and data source ID live in this directory's .env
+      # on the box. Prod and staging share one database; CANVAS_ENV stamps each row.
+      - NOTION_API_TOKEN=${NOTION_API_TOKEN}
+      - NOTION_BUG_DATA_SOURCE_ID=${NOTION_BUG_DATA_SOURCE_ID}
+      - CANVAS_ENV=Staging
     restart: unless-stopped
     depends_on:
       - backend-db

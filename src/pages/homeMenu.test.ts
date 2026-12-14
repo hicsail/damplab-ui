@@ -63,7 +63,7 @@ describe('homepage sections match the access matrix', () => {
     expect(labelsBySection(STAFF)).toEqual({
       // "My Jobs" and "Jobs" merged into one button in Client Tools: the two pages
       // rendered the same component, and scope is enforced server-side now.
-      'Client Tools': ['Jobs', 'Order Services', 'Catalog', 'Book Inventory', 'Learning Hub', 'Announcements', 'Notification Preferences', 'Bugs', 'Bug Backlog', 'DAMP Lab Website'],
+      'Client Tools': ['Jobs', 'Order Services', 'Catalog', 'Book Inventory', 'Learning Hub', 'Announcements', 'Notification Preferences', 'Bugs', 'DAMP Lab Website'],
       'Technician Tools': ['Staff submit job', 'My Bench', 'Screener'],
       'Operational Tools': ['Inventory Availability', 'Inventory Schedule'],
       // "Edit Announcements" is gone: /edit_announcements merged into /announcements,
@@ -73,12 +73,19 @@ describe('homepage sections match the access matrix', () => {
     });
   });
 
-  it('has 27 buttons', () => {
+  // 27 until Bug Backlog left: /backlog redirects to /bugs (notion-bug-tracking).
+  it('has 26 buttons', () => {
     // 25 until Notification Preferences arrived. Before that it was 26, then
     // "Edit Announcements" left when the editor merged into the feed, the same
     // way "My Jobs" left when the two jobs pages merged. Screener (SecureDNA)
     // is staff-only: technicians and administrators, via jobs:view-all.
-    expect(HOME_MENU.flatMap((s) => s.items)).toHaveLength(27);
+    expect(HOME_MENU.flatMap((s) => s.items)).toHaveLength(26);
+  });
+
+  it('has one bugs button, open to everyone who can report', () => {
+    const bugButtons = HOME_MENU.flatMap((s) => s.items).filter((i) => i.to === '/bugs' || i.to === '/backlog');
+    expect(bugButtons.map((i) => i.id)).toEqual(['bugs']);
+    expect(bugButtons[0].visible(CLIENT)).toBe(true);
   });
 
   it('has exactly one jobs button, keyed on the baseline permission', () => {
@@ -114,7 +121,7 @@ describe('homepage sections match the access matrix', () => {
  * and which whole sections therefore disappear.
  */
 describe('what each role sees', () => {
-  it('shows a plain client only the baseline buttons — no Book Inventory, no Bug Backlog, no Release Notes', () => {
+  it('shows a plain client only the baseline buttons — no Book Inventory, no Release Notes', () => {
     expect(labelsBySection(CLIENT)).toEqual({
       'Client Tools': ['Jobs', 'Order Services', 'Catalog', 'Learning Hub', 'Announcements', 'Notification Preferences', 'Bugs', 'DAMP Lab Website'],
     });
@@ -122,7 +129,7 @@ describe('what each role sees', () => {
 
   it('shows a technician their operational set, and Technician Tools without Staff submit job (Q7)', () => {
     expect(labelsBySection(TECHNICIAN)).toEqual({
-      'Client Tools': ['Jobs', 'Order Services', 'Catalog', 'Book Inventory', 'Learning Hub', 'Announcements', 'Notification Preferences', 'Bugs', 'Bug Backlog', 'DAMP Lab Website'],
+      'Client Tools': ['Jobs', 'Order Services', 'Catalog', 'Book Inventory', 'Learning Hub', 'Announcements', 'Notification Preferences', 'Bugs', 'DAMP Lab Website'],
       'Technician Tools': ['My Bench', 'Screener'],
       'Operational Tools': ['Inventory Availability', 'Inventory Schedule'],
       'Admin Operational Tools': ['Release Notes', 'Catalog Editor', 'Protocol Library', 'Lab Layout', 'AI Lab Assistant'],
@@ -138,7 +145,7 @@ describe('what each role sees', () => {
   });
 
   it('shows an administrator everything', () => {
-    expect(visibleHomeMenu(STAFF).flatMap((s) => s.items)).toHaveLength(27);
+    expect(visibleHomeMenu(STAFF).flatMap((s) => s.items)).toHaveLength(26);
   });
 
   it('gates each button on what its destination needs, not what its label resembles', () => {
@@ -170,7 +177,7 @@ describe('what each role sees', () => {
 describe('degraded mode: the permissions fetch failed', () => {
   it('falls back to the legacy staff boolean rather than hiding everything from staff', () => {
     const staffWithoutPermissions: HomeMenuUser = { permissions: [], permissionsLoaded: false, isDamplabStaff: true };
-    expect(visibleHomeMenu(staffWithoutPermissions).flatMap((s) => s.items)).toHaveLength(27);
+    expect(visibleHomeMenu(staffWithoutPermissions).flatMap((s) => s.items)).toHaveLength(26);
   });
 
   it('leaves a client with only the two unpermissioned buttons — the cost of the fallback, stated', () => {

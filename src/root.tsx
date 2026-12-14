@@ -56,6 +56,7 @@ import { UserContext } from "./contexts/UserContext";
 import HeaderBar from "./components/HeaderBar";
 import { ViewModeProvider } from "./contexts/ViewModeContext";
 import { RolePreviewProvider } from "./contexts/RolePreviewContext";
+import { ReportBugProvider } from "./contexts/ReportBug";
 import './root.css';
 import { CircularProgress } from "@mui/material";
 import { ThemeProvider } from '@mui/material/styles';
@@ -243,8 +244,10 @@ export default function Root() {
             }}
           >
             <div style={{ padding: isLabMonitor ? 0 : 20 }}>
-              <HeaderBar />
-              <Outlet />
+              <ReportBugProvider>
+                <HeaderBar />
+                <Outlet />
+              </ReportBugProvider>
             </div>
           </CanvasContext>
         </AppContext>

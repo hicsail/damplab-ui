@@ -44,6 +44,8 @@ export default [
       id: "admin-services-catalog-legacy",
     }),
     route("/bugs", "./pages/Bugs.tsx"),
+    // The ClickUp backlog merged into /bugs; old links redirect.
+    route("/backlog", "./pages/BacklogRedirect.tsx"),
     // announcements:read is baseline, so this sits in the baseline tier. What
     // differs per person is which rows the server sends.
     route("/announcements", "./pages/AnnouncementsFeed.tsx"),
@@ -71,9 +73,6 @@ export default [
   ]),
   layout("./layouts/PrivateRouteInventoryBook.tsx", [
     route("/book-inventory", "./pages/BookInventory.tsx"), // Customer: book inventory (machines by time, consumables by qty)
-  ]),
-  layout("./layouts/PrivateRouteBugBacklog.tsx", [
-    route("/backlog", "./pages/Backlog.tsx"),
   ]),
   layout("./layouts/PrivateRouteJobsViewAll.tsx", [
     // Q8 amendment: was Administrator-only, which meant a technician reached the

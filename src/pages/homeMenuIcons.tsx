@@ -35,7 +35,6 @@ export const MENU_ICONS: Record<HomeMenuItemId, React.ReactNode> = {
   "book-inventory": <EventAvailableIcon />,
   "learning-hub": <SchoolIcon />,
   bugs: <BugReportIcon />,
-  "bug-backlog": <FormatListBulletedIcon />,
   "damplab-website": (
     <img src="/damp-white.svg" height="30px" alt="DAMP Logo" />
   ),

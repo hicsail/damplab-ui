@@ -26,8 +26,8 @@ import { PERMISSIONS, PermissionName, canFor } from "../hooks/usePermissions";
  * matrix row means "not a permissioned app page", not "hide it"). That is
  * deliberate, not an omission.
  *
- * Note the two genuine narrowings here: Book Inventory and Bug Backlog are ungated
- * today and the matrix restricts both above Client. This is the one place the
+ * Note the one genuine narrowing here: Book Inventory is ungated
+ * today and the matrix restricts it above Client. This is the one place the
  * "nothing is revoked" property of the rollout does not hold.
  */
 
@@ -37,7 +37,6 @@ export type HomeMenuItemId =
   | "book-inventory"
   | "learning-hub"
   | "bugs"
-  | "bug-backlog"
   | "damplab-website"
   | "jobs"
   | "staff-submit-job"
@@ -158,12 +157,6 @@ export const HOME_MENU: readonly HomeMenuSectionDef[] = [
         label: "Bugs",
         to: "/bugs",
         visible: needs(PERMISSIONS.BugsReport),
-      },
-      {
-        id: "bug-backlog",
-        label: "Bug Backlog",
-        to: "/backlog",
-        visible: needs(PERMISSIONS.BugBacklogView),
       },
       {
         id: "damplab-website",

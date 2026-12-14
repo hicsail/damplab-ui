@@ -1,4 +1,4 @@
-import { ApolloError } from '@apollo/client';
+import { ApolloError } from '@apollo/client/index.js';
 
 /**
  * Turn a caught mutation error into something worth showing a user.

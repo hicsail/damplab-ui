@@ -169,81 +169,6 @@ export type ApiKey = {
   scope: Scalars['String']['output'];
 };
 
-/** A bug backlog card, sourced from ClickUp and filed by the n8n triage workflow. */
-export type BacklogCard = {
-  __typename?: 'BacklogCard';
-  actual?: Maybe<Scalars['String']['output']>;
-  /** Feature area the bug was reported against. */
-  area?: Maybe<Scalars['String']['output']>;
-  /** Names of anyone assigned in ClickUp. Assignment is done by hand during triage — the pipeline never guesses an owner. */
-  assignees: Array<Scalars['String']['output']>;
-  /** AI-assigned category (ui, backend, data, auth, perf, …). */
-  category?: Maybe<Scalars['String']['output']>;
-  /** Direct ClickUp link. STAFF ONLY — null for non-staff, who have no ClickUp access. */
-  clickupUrl?: Maybe<Scalars['String']['output']>;
-  /** Number of comments on the card. */
-  commentCount: Scalars['Int']['output'];
-  /** ISO timestamp. */
-  createdAt: Scalars['String']['output'];
-  expected?: Maybe<Scalars['String']['output']>;
-  /** ClickUp task id. */
-  id: Scalars['ID']['output'];
-  /** True when the card sits in a closed-type status. */
-  isClosed: Scalars['Boolean']['output'];
-  /** How many times this bug has been reported (deduped by triage). */
-  occurrences: Scalars['Int']['output'];
-  /** Proposed fix or action item from triage. */
-  proposedFix?: Maybe<Scalars['String']['output']>;
-  /** Reporter email, for following up on a report. Visible to all authenticated viewers. */
-  reporterEmail?: Maybe<Scalars['String']['output']>;
-  /** Who reported the bug. Visible to all authenticated viewers so the team can follow up for detail. */
-  reporterName?: Maybe<Scalars['String']['output']>;
-  /** Session/campaign tag, e.g. "testathon". */
-  sessionTag?: Maybe<Scalars['String']['output']>;
-  /** Derived from the ClickUp task priority. */
-  severity: BacklogSeverity;
-  /** The originating BugReport id in our own DB. */
-  sourceBugId?: Maybe<Scalars['String']['output']>;
-  /** ClickUp status name (Open, in progress, review, blocked, on hold, Closed). */
-  status: Scalars['String']['output'];
-  /** Steps to reproduce, as reported. */
-  stepsToReproduce?: Maybe<Scalars['String']['output']>;
-  /** One-line summary written by triage. */
-  summary?: Maybe<Scalars['String']['output']>;
-  title: Scalars['String']['output'];
-  /** ISO timestamp. */
-  updatedAt?: Maybe<Scalars['String']['output']>;
-};
-
-/** A backlog card together with its comment thread. */
-export type BacklogCardDetail = {
-  __typename?: 'BacklogCardDetail';
-  card: BacklogCard;
-  comments: Array<BacklogComment>;
-};
-
-/** A comment on a backlog card. */
-export type BacklogComment = {
-  __typename?: 'BacklogComment';
-  /** Display name of whoever wrote it. For comments posted from the app this is the app user, parsed from the attribution prefix; otherwise the ClickUp author. */
-  author: Scalars['String']['output'];
-  /** ISO timestamp. */
-  createdAt: Scalars['String']['output'];
-  /** True when the comment originated in the app rather than being written directly in ClickUp. */
-  fromApp: Scalars['Boolean']['output'];
-  id: Scalars['ID']['output'];
-  /** Comment body, with any attribution prefix stripped. */
-  text: Scalars['String']['output'];
-};
-
-export enum BacklogSeverity {
-  Blocker = 'BLOCKER',
-  Cosmetic = 'COSMETIC',
-  Major = 'MAJOR',
-  Minor = 'MINOR',
-  Unknown = 'UNKNOWN'
-}
-
 /** A user with confirmed, unbilled inventory usage awaiting a SOW/invoice. */
 export type BillableOwner = {
   __typename?: 'BillableOwner';
@@ -378,6 +303,106 @@ export type BugAttachmentUploadRequest = {
   size: Scalars['Float']['input'];
 };
 
+export type BugComment = {
+  __typename?: 'BugComment';
+  author: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
+  files: Array<BugFile>;
+  id: Scalars['ID']['output'];
+  text: Scalars['String']['output'];
+};
+
+/** The Details sections Canvas wrote into the page body */
+export type BugDetails = {
+  __typename?: 'BugDetails';
+  actual?: Maybe<Scalars['String']['output']>;
+  expected?: Maybe<Scalars['String']['output']>;
+  otherNotes?: Maybe<Scalars['String']['output']>;
+  proposedIdea?: Maybe<Scalars['String']['output']>;
+  stepsToReproduce?: Maybe<Scalars['String']['output']>;
+  summary?: Maybe<Scalars['String']['output']>;
+  workaround?: Maybe<Scalars['String']['output']>;
+};
+
+export type BugDetailsInput = {
+  actual?: InputMaybe<Scalars['String']['input']>;
+  expected?: InputMaybe<Scalars['String']['input']>;
+  otherNotes?: InputMaybe<Scalars['String']['input']>;
+  proposedIdea?: InputMaybe<Scalars['String']['input']>;
+  stepsToReproduce?: InputMaybe<Scalars['String']['input']>;
+  summary: Scalars['String']['input'];
+  workaround?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** A file held by Notion. The URL expires; fetch again rather than storing it. */
+export type BugFile = {
+  __typename?: 'BugFile';
+  expiresAt?: Maybe<Scalars['DateTime']['output']>;
+  name: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type BugFormOptions = {
+  __typename?: 'BugFormOptions';
+  areas: Array<Scalars['String']['output']>;
+  canvasEnv?: Maybe<CanvasEnv>;
+  maxUploadBytes: Scalars['Float']['output'];
+  researchGroups: Array<Scalars['String']['output']>;
+  subAreas: Array<Scalars['String']['output']>;
+};
+
+/** One row of the Notion Bug Triage database, as the caller may see it */
+export type BugItem = {
+  __typename?: 'BugItem';
+  areas: Array<Scalars['String']['output']>;
+  canComment: Scalars['Boolean']['output'];
+  canvasEnv?: Maybe<CanvasEnv>;
+  canvasUrl?: Maybe<Scalars['String']['output']>;
+  canvasVersion?: Maybe<Scalars['String']['output']>;
+  clickupUrl?: Maybe<Scalars['String']['output']>;
+  closedOn?: Maybe<Scalars['DateTime']['output']>;
+  commentBlockedReason?: Maybe<Scalars['String']['output']>;
+  epic?: Maybe<Scalars['String']['output']>;
+  hasWorkaround?: Maybe<Scalars['Boolean']['output']>;
+  id: Scalars['ID']['output'];
+  importance?: Maybe<BugSeverity>;
+  isMine: Scalars['Boolean']['output'];
+  mergedParent: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  notionUrl?: Maybe<Scalars['String']['output']>;
+  occurrences: Scalars['Int']['output'];
+  owners: Array<BugPerson>;
+  parentId?: Maybe<Scalars['ID']['output']>;
+  reportedOn?: Maybe<Scalars['DateTime']['output']>;
+  reporterName?: Maybe<Scalars['String']['output']>;
+  reporterRole?: Maybe<Scalars['String']['output']>;
+  researchGroups: Array<Scalars['String']['output']>;
+  sourceBugId?: Maybe<Scalars['ID']['output']>;
+  status: BugStatus;
+  subAreas: Array<Scalars['String']['output']>;
+  subItemIds: Array<Scalars['ID']['output']>;
+  summary?: Maybe<Scalars['String']['output']>;
+  type?: Maybe<BugType>;
+  updatedAt: Scalars['DateTime']['output'];
+  userStory?: Maybe<Scalars['String']['output']>;
+};
+
+export type BugItemDetail = {
+  __typename?: 'BugItemDetail';
+  bodyMarkdown: Scalars['String']['output'];
+  comments: Array<BugComment>;
+  details: BugDetails;
+  files: Array<BugFile>;
+  item: BugItem;
+};
+
+/** A Notion person (an Owner) */
+export type BugPerson = {
+  __typename?: 'BugPerson';
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+};
+
 /** User-submitted bug report for the DAMPLab UI */
 export type BugReport = {
   __typename?: 'BugReport';
@@ -385,15 +410,25 @@ export type BugReport = {
   actual?: Maybe<Scalars['String']['output']>;
   /** Page or feature the bug is on (e.g. "SOW generator") */
   area?: Maybe<Scalars['String']['output']>;
+  areas?: Maybe<Array<Scalars['String']['output']>>;
   /** Optional screenshots or files attached to this bug report */
   attachments?: Maybe<Array<Maybe<BugAttachment>>>;
+  canvasUrl?: Maybe<Scalars['String']['output']>;
+  canvasVersion?: Maybe<Scalars['String']['output']>;
   /** When this bug report was created */
   createdAt: Scalars['DateTime']['output'];
   /** Free-form description of the bug as reported by the user */
   description: Scalars['String']['output'];
   /** What the reporter expected to happen */
   expected?: Maybe<Scalars['String']['output']>;
+  hasWorkaround?: Maybe<Scalars['Boolean']['output']>;
   id: Scalars['ID']['output'];
+  name?: Maybe<Scalars['String']['output']>;
+  /** Staff: attachment keys that were not copied to Notion yet */
+  notionFilesPending?: Maybe<Array<Scalars['String']['output']>>;
+  notionPageId?: Maybe<Scalars['String']['output']>;
+  otherNotes?: Maybe<Scalars['String']['output']>;
+  proposedIdea?: Maybe<Scalars['String']['output']>;
   /** Email of the user who reported the bug (if available) */
   reporterEmail?: Maybe<Scalars['String']['output']>;
   /** Name of the user who reported the bug (if available) */
@@ -402,8 +437,11 @@ export type BugReport = {
   severity?: Maybe<BugSeverity>;
   /** Numbered steps to reproduce */
   stepsToReproduce?: Maybe<Scalars['String']['output']>;
+  subAreas?: Maybe<Array<Scalars['String']['output']>>;
   /** Optional session/campaign tag (e.g. "testathon") for filtering */
   tag?: Maybe<Scalars['String']['output']>;
+  type?: Maybe<BugType>;
+  workaround?: Maybe<Scalars['String']['output']>;
 };
 
 /** Lightweight view of a bug report for list screens */
@@ -448,6 +486,40 @@ export enum BugSeverity {
   Minor = 'MINOR'
 }
 
+export enum BugStatus {
+  Canceled = 'CANCELED',
+  Completed = 'COMPLETED',
+  Duplicate = 'DUPLICATE',
+  InProgress = 'IN_PROGRESS',
+  InReview = 'IN_REVIEW',
+  NeedsClarification = 'NEEDS_CLARIFICATION',
+  Open = 'OPEN',
+  Queued = 'QUEUED',
+  Triaging = 'TRIAGING'
+}
+
+export type BugTrackerStatus = {
+  __typename?: 'BugTrackerStatus';
+  botName?: Maybe<Scalars['String']['output']>;
+  canComment: Scalars['Boolean']['output'];
+  canInsert: Scalars['Boolean']['output'];
+  canRead: Scalars['Boolean']['output'];
+  configured: Scalars['Boolean']['output'];
+  dataSourceTitle?: Maybe<Scalars['String']['output']>;
+  error?: Maybe<Scalars['String']['output']>;
+  maxUploadBytes?: Maybe<Scalars['Float']['output']>;
+  missingProperties: Array<Scalars['String']['output']>;
+  reachable: Scalars['Boolean']['output'];
+  /** Where the database Status options and Canvas statuses disagree, one plain line each */
+  statusMismatches: Array<Scalars['String']['output']>;
+};
+
+export enum BugType {
+  Bug = 'BUG',
+  Feature = 'FEATURE',
+  Other = 'OTHER'
+}
+
 export type Bundle = {
   __typename?: 'Bundle';
   icon: Scalars['String']['output'];
@@ -469,6 +541,11 @@ export type CancelJobInput = {
   /** Shown to the lab in the automated comment. */
   reason: Scalars['String']['input'];
 };
+
+export enum CanvasEnv {
+  Prod = 'PROD',
+  Staging = 'STAGING'
+}
 
 /** A service as the client-facing catalog page shows it: name, description, the caller's own price, and — for staff only — the full tier table and parameters. */
 export type CatalogServiceView = {
@@ -616,24 +693,6 @@ export type CreateBookingInput = {
   startTime?: InputMaybe<Scalars['DateTime']['input']>;
   /** Date the consumable is used (QUANTITY items). Defaults to now. */
   usedOn?: InputMaybe<Scalars['DateTime']['input']>;
-};
-
-/** Input for creating a new bug report */
-export type CreateBugReportInput = {
-  /** What actually happened */
-  actual?: InputMaybe<Scalars['String']['input']>;
-  /** Page or feature the bug is on */
-  area?: InputMaybe<Scalars['String']['input']>;
-  /** Free-form description of the bug as reported by the user */
-  description: Scalars['String']['input'];
-  /** What the reporter expected */
-  expected?: InputMaybe<Scalars['String']['input']>;
-  /** Reported severity */
-  severity?: InputMaybe<BugSeverity>;
-  /** Numbered steps to reproduce */
-  stepsToReproduce?: InputMaybe<Scalars['String']['input']>;
-  /** Optional session/campaign tag (e.g. "testathon") */
-  tag?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type CreateBundle = {
@@ -1618,10 +1677,9 @@ export type LabMonitorStaffMember = {
 
 export type Mutation = {
   __typename?: 'Mutation';
-  /** Add a comment to a backlog card, attributed to the signed-in user. */
-  addBacklogComment: BacklogComment;
   /** Record uploaded attachments for a bug report so they appear in the bug details view. */
   addBugAttachments: BugReport;
+  addBugComment: BugComment;
   /** Record uploaded attachments for a job so they appear in tracking views. */
   addJobAttachments: Job;
   /** Add another person (by email) with the same access as the primary client. */
@@ -1652,8 +1710,7 @@ export type Mutation = {
   createBooking: Booking;
   /** Create presigned S3 URLs to upload one or more attachments for a bug report. */
   createBugAttachmentUploadUrls: Array<BugAttachmentUpload>;
-  /** Create a new bug report for the currently authenticated user. */
-  createBugReport: BugReport;
+  createBugCommentUploadUrls: Array<BugAttachmentUpload>;
   createBundle: Bundle;
   createCategory: Category;
   /** Create a new comment */
@@ -1723,6 +1780,7 @@ export type Mutation = {
   removeJobMember: Job;
   /** Renumbers a section. The block left at the top becomes its default. */
   reorderSowTextPresets: Array<SowTextPreset>;
+  reportBug: BugReport;
   /** Job-owner-only. Ask the lab for access to edit this job's workflow. Grants nothing on its own — staff open the editor with reviewJob(REQUEST_EDITS). Allowed until the SOW is signed. */
   requestJobEditAccess: Job;
   /** Job-owner-only. Complete the currently requested review action and return the job to staff. */
@@ -1731,6 +1789,7 @@ export type Mutation = {
   restoreJobVersion: Job;
   /** Staff-only. Discard drafts above the signed version in force so that version can be countersigned. */
   restoreSowSignedVersion: Sow;
+  retryBugToNotion: BugItem;
   /** Staff-only. Accept the exact latest job version or request a specific customer action. */
   reviewJob: Job;
   /** Revoke an API key immediately. */
@@ -1792,17 +1851,18 @@ export type Mutation = {
 };
 
 
-export type MutationAddBacklogCommentArgs = {
-  body: Scalars['String']['input'];
-  cardId: Scalars['ID']['input'];
-};
-
 
 export type MutationAddBugAttachmentsArgs = {
   attachments: Array<BugAttachmentInput>;
   bugId: Scalars['ID']['input'];
 };
 
+
+export type MutationAddBugCommentArgs = {
+  attachmentKeys?: InputMaybe<Array<Scalars['String']['input']>>;
+  body: Scalars['String']['input'];
+  id: Scalars['ID']['input'];
+};
 
 export type MutationAddJobAttachmentsArgs = {
   attachments: Array<JobAttachmentInput>;
@@ -1908,10 +1968,11 @@ export type MutationCreateBugAttachmentUploadUrlsArgs = {
 };
 
 
-export type MutationCreateBugReportArgs = {
-  input: CreateBugReportInput;
-};
 
+export type MutationCreateBugCommentUploadUrlsArgs = {
+  files: Array<BugAttachmentUploadRequest>;
+  id: Scalars['ID']['input'];
+};
 
 export type MutationCreateBundleArgs = {
   bundle: CreateBundle;
@@ -2110,6 +2171,10 @@ export type MutationReorderSowTextPresetsArgs = {
 };
 
 
+export type MutationReportBugArgs = {
+  input: ReportBugInput;
+};
+
 export type MutationRequestJobEditAccessArgs = {
   input: RequestJobEditAccessInput;
 };
@@ -2132,6 +2197,10 @@ export type MutationRestoreSowSignedVersionArgs = {
   versionNumber: Scalars['Int']['input'];
 };
 
+
+export type MutationRetryBugToNotionArgs = {
+  bugReportId: Scalars['ID']['input'];
+};
 
 export type MutationReviewJobArgs = {
   input: ReviewJobInput;
@@ -2531,22 +2600,21 @@ export type Query = {
   apiKeys: Array<ApiKey>;
   /** Operations (workflow nodes) assigned to the current staff member — powers the technician bench view. */
   assignedOperations: Array<WorkflowNode>;
-  /** Whether the backlog integration is configured, so the UI can show a helpful empty state instead of an error. */
-  backlogAvailable: Scalars['Boolean']['output'];
-  /** One backlog card with its comment thread. */
-  backlogCard: BacklogCardDetail;
-  /** The bug backlog. Any authenticated user. Reporter identity is visible to all; only the ClickUp link is staff-only. */
-  backlogCards: Array<BacklogCard>;
   /** A user's confirmed, unbilled usage (billing). */
   billableBookings: Array<Booking>;
   /** Users with confirmed, unbilled inventory usage. */
   billableOwners: Array<BillableOwner>;
   /** All bookings. Optional date-range + item filters. Requires inventory:read. */
   bookings: Array<Booking>;
+  bugFormOptions: BugFormOptions;
+  bugItem: BugItemDetail;
+  bugItems: Array<BugItem>;
   /** Fetch a single bug report by ID. */
   bugReportById?: Maybe<BugReport>;
   /** List all bug reports, optionally filtered by search text and reporter. */
   bugReports: BugReportsResult;
+  bugReportsPendingNotion: Array<BugReport>;
+  bugTrackerStatus: BugTrackerStatus;
   bundles: Array<Bundle>;
   /** The services catalog as the caller may see it: their own price, and the full tier table only with internal-fields:read. */
   catalogServices: Array<CatalogServiceView>;
@@ -2667,10 +2735,6 @@ export type QueryAllJobsArgs = {
 };
 
 
-export type QueryBacklogCardArgs = {
-  id: Scalars['ID']['input'];
-};
-
 
 export type QueryBillableBookingsArgs = {
   ownerSub: Scalars['String']['input'];
@@ -2684,6 +2748,10 @@ export type QueryBookingsArgs = {
 };
 
 
+export type QueryBugItemArgs = {
+  id: Scalars['ID']['input'];
+};
+
 export type QueryBugReportByIdArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2693,6 +2761,10 @@ export type QueryBugReportsArgs = {
   filter?: InputMaybe<BugReportsFilterInput>;
 };
 
+
+export type QueryBugTrackerStatusArgs = {
+  probeWrites?: InputMaybe<Scalars['Boolean']['input']>;
+};
 
 export type QueryCommentByIdArgs = {
   id: Scalars['ID']['input'];
@@ -2901,6 +2973,20 @@ export type ReorderSowTextPresetsInput = {
   /** Block ids, top (default) first */
   orderedIds: Array<Scalars['ID']['input']>;
   sectionKey: Scalars['String']['input'];
+};
+
+export type ReportBugInput = {
+  areas: Array<Scalars['String']['input']>;
+  canvasUrl?: InputMaybe<Scalars['String']['input']>;
+  canvasVersion?: InputMaybe<Scalars['String']['input']>;
+  details: BugDetailsInput;
+  /** Bug only: the Workaround checkbox. A Feature never stores it. */
+  hasWorkaround?: InputMaybe<Scalars['Boolean']['input']>;
+  importance: BugSeverity;
+  name: Scalars['String']['input'];
+  subAreas?: InputMaybe<Array<Scalars['String']['input']>>;
+  type: BugType;
+  userAgent?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type RequestJobEditAccessInput = {
