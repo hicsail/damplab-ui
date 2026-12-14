@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router';
 import ParameterSetEditor from '../components/edit/ParameterSetEditor';
 import ConfirmDeleteDialog from '../components/edit/ConfirmDeleteDialog';
 import { usedByLabel } from '../components/edit/parameterSetForm';
+import { saveParameterSet } from '../components/edit/parameterSetSave';
 import { Can } from '../components/PermissionGate';
 import { DELETE_PARAMETER_SET, UPDATE_PARAMETER_SET } from '../gql/mutations';
 import { GET_PARAMETER_SET } from '../gql/queries';
@@ -32,20 +33,18 @@ export default function AdminEditParameterSet() {
   const handleSave = async (payload: { name: string; description: string | null; parameters: any[] }) => {
     setSaving(true);
     setSaved(false);
-    let savedParameters: unknown;
     try {
-      const result = await client.mutate({ mutation: UPDATE_PARAMETER_SET, variables: { id, changes: payload } });
-      // Handed to the editor so it locks the saved ids even if the refetch below fails.
-      savedParameters = result.data?.updateParameterSet?.parameters;
-      await refetch();
-      setError(null);
-      setSaved(true);
-    } catch (e) {
-      setError(formatSaveError(e, 'this parameter set'));
+      const outcome = await saveParameterSet(
+        () => client.mutate({ mutation: UPDATE_PARAMETER_SET, variables: { id, changes: payload } }),
+        () => refetch(),
+        (e) => formatSaveError(e, 'this parameter set')
+      );
+      setError(outcome.error);
+      setSaved(outcome.saved);
+      return outcome.savedParameters;
     } finally {
       setSaving(false);
     }
-    return savedParameters;
   };
 
   const handleDelete = async () => {
