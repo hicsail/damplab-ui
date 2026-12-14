@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import ShoppingCartOutlinedIcon from "@mui/icons-material/ShoppingCartOutlined";
 import SupervisorAccountOutlinedIcon from "@mui/icons-material/SupervisorAccountOutlined";
+import BugReportOutlinedIcon from "@mui/icons-material/BugReportOutlined";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
@@ -26,11 +27,13 @@ import { RolePreviewContext } from "../contexts/RolePreviewContext";
 import { ACCESS_TIER_LABELS } from "../constants/accessTiers";
 import type { AccessTier } from "../constants/accessTiers";
 import { useEffectiveUser } from "../hooks/useEffectiveUser";
-import { PERMISSIONS, canFor } from "../hooks/usePermissions";
+import { PERMISSIONS, canFor, usePermissions } from "../hooks/usePermissions";
 import AppNavDrawer from "./AppNavDrawer";
 import LoadCanvasButton from "./LoadCanvasButton";
 import SaveCanvasButton from "./SaveCanvasButton";
 import NotificationBell from "./NotificationBell";
+import { useReportBug } from "../contexts/ReportBug";
+import { APP_VERSION } from "../utils/appVersion";
 import "../styles/resubmit.css";
 
 export default function HeaderBar() {
@@ -62,6 +65,8 @@ export default function HeaderBar() {
   // `customers:manage` — and the dropdown is the only way back out of the preview.
   const isActualStaff = canFor(realUserProps, PERMISSIONS.CustomersManage);
   const isStaff = Boolean(userProps?.isDamplabStaff);
+  const { can } = usePermissions();
+  const { openReport } = useReportBug();
   const [viewMenuAnchor, setViewMenuAnchor] = useState<HTMLElement | null>(
     null,
   );
@@ -251,7 +256,7 @@ export default function HeaderBar() {
             <span
               style={{ fontSize: 15, marginLeft: "10px", marginBottom: "-7px" }}
             >
-              v1.0
+              {APP_VERSION}
             </span>
           </Button>
 
@@ -265,6 +270,18 @@ export default function HeaderBar() {
             }}
           >
             <NotificationBell />
+
+            {can(PERMISSIONS.BugsReport) && (
+              <Tooltip title="Report a bug or idea">
+                <IconButton
+                  aria-label="Report a bug or idea"
+                  sx={{ color: "white" }}
+                  onClick={openReport}
+                >
+                  <BugReportOutlinedIcon />
+                </IconButton>
+              </Tooltip>
+            )}
 
             {isActualStaff && (
               <>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApolloError } from '@apollo/client';
+import { ApolloError } from '@apollo/client/index.js';
 import { GraphQLError } from 'graphql';
 import { formatGqlError, formatSaveError, isPermissionError } from './gqlError';
 

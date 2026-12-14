@@ -5,6 +5,7 @@ import { useEffectiveUser } from '../hooks/useEffectiveUser';
 import { useHomeMenuNavigate } from '../hooks/useHomeMenuNavigate';
 import { visibleHomeMenu, type HomeMenuItemDef } from '../pages/homeMenu';
 import { drawerIconFor } from '../pages/homeMenuIcons';
+import { APP_VERSION } from '../utils/appVersion';
 
 /**
  * Every destination the home page offers, reachable from anywhere.
@@ -76,6 +77,9 @@ export default function AppNavDrawer({ open, onClose }: { open: boolean; onClose
           <ListItemText primary="About & Documentation" />
         </ListItemButton>
       </List>
+      <Typography variant="caption" color="text.secondary" sx={{ px: 2, pb: 1.5 }} data-testid="app-version">
+        Canvas {APP_VERSION}
+      </Typography>
     </Drawer>
   );
 }

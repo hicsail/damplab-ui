@@ -1407,44 +1407,50 @@ export const GET_COMMENTS_BY_NODE_ID = gql`
   }
 `;
 
-// Bug report queries
-export const GET_BUG_REPORTS = gql`
-  query BugReports($filter: BugReportsFilterInput) {
-    bugReports(filter: $filter) {
-      items {
-        id
-        description
-        severity
-        area
-        stepsToReproduce
-        expected
-        actual
-        tag
-        reporterName
-        reporterEmail
-        createdAt
-        attachments {
-          filename
-          url
-        }
-      }
+// ── Bug tracker (Notion-backed; notion-bugs.resolver.ts) ─────────────────────
+const BUG_ITEM_FIELDS = `
+  id name type status importance areas subAreas
+  owners { id name }
+  reporterName reporterRole researchGroups epic userStory
+  canvasEnv canvasVersion canvasUrl occurrences parentId subItemIds sourceBugId
+  reportedOn closedOn updatedAt notionUrl clickupUrl isMine mergedParent canComment commentBlockedReason summary hasWorkaround
+`;
+
+export const GET_BUG_ITEMS = gql`
+  query BugItems {
+    bugItems { ${BUG_ITEM_FIELDS} }
+  }
+`;
+
+export const GET_BUG_ITEM = gql`
+  query BugItem($id: ID!) {
+    bugItem(id: $id) {
+      item { ${BUG_ITEM_FIELDS} }
+      bodyMarkdown
+      details { summary stepsToReproduce expected actual workaround proposedIdea otherNotes }
+      files { name url expiresAt }
+      comments { id author text createdAt files { name url expiresAt } }
     }
   }
 `;
 
-export const GET_BUG_REPORT_BY_ID = gql`
-  query BugReportById($id: ID!) {
-    bugReportById(id: $id) {
-      id
-      description
-      reporterName
-      reporterEmail
-      createdAt
-      attachments {
-        filename
-        url
-      }
+export const GET_BUG_FORM_OPTIONS = gql`
+  query BugFormOptions {
+    bugFormOptions { areas subAreas researchGroups maxUploadBytes canvasEnv }
+  }
+`;
+
+export const GET_BUG_TRACKER_STATUS = gql`
+  query BugTrackerStatus($probeWrites: Boolean) {
+    bugTrackerStatus(probeWrites: $probeWrites) {
+      configured reachable botName dataSourceTitle canRead canInsert canComment maxUploadBytes missingProperties statusMismatches error
     }
+  }
+`;
+
+export const GET_BUG_REPORTS_PENDING_NOTION = gql`
+  query BugReportsPendingNotion {
+    bugReportsPendingNotion { id name type createdAt reporterName notionPageId notionFilesPending attachments { key filename } }
   }
 `;
 
@@ -2091,58 +2097,6 @@ export const UPSERT_PROTOCOL_STEP_MAPPING = gql`
 export const DELETE_PROTOCOL_STEP_MAPPING = gql`
   mutation DeleteProtocolStepMapping($protocolId: String!, $stepId: String!) {
     deleteProtocolStepMapping(protocolId: $protocolId, stepId: $stepId)
-  }
-`;
-
-// ── Bug backlog (ClickUp-backed, filed by the n8n triage workflow) ───────────
-const BACKLOG_CARD_FIELDS = `
-  id
-  title
-  status
-  isClosed
-  severity
-  area
-  category
-  summary
-  stepsToReproduce
-  expected
-  actual
-  proposedFix
-  assignees
-  reporterName
-  reporterEmail
-  sessionTag
-  occurrences
-  sourceBugId
-  commentCount
-  clickupUrl
-  createdAt
-  updatedAt
-`;
-
-export const GET_BACKLOG_CARDS = gql`
-  query BacklogCards {
-    backlogAvailable
-    backlogCards {
-      ${BACKLOG_CARD_FIELDS}
-    }
-  }
-`;
-
-export const GET_BACKLOG_CARD = gql`
-  query BacklogCard($id: ID!) {
-    backlogCard(id: $id) {
-      card {
-        ${BACKLOG_CARD_FIELDS}
-      }
-      comments {
-        id
-        author
-        fromApp
-        text
-        createdAt
-      }
-    }
   }
 `;
 

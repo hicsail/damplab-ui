@@ -21,6 +21,19 @@ import { MY_NOTIFICATION_PREFERENCES } from "../gql/queries";
 import { UPDATE_NOTIFICATION_PREFERENCES } from "../gql/mutations";
 import { NOTIFICATION_EVENT_TYPES } from "../constants/notificationEventTypes";
 
+const MANDATORY_TYPES = new Set(NOTIFICATION_EVENT_TYPES.filter((e) => e.mandatory).map((e) => e.eventType));
+
+/** Billing notices: both switches stay on and cannot be changed (the server twin ignores a stored mute). */
+export function MandatorySwitch() {
+  return (
+    <Tooltip title="Billing notices are always sent">
+      <span>
+        <Switch checked disabled size="small" inputProps={{ "aria-label": "Billing notices are always sent" }} />
+      </span>
+    </Tooltip>
+  );
+}
+
 export default function NotificationPreferences() {
   const { data, loading, error } = useQuery(MY_NOTIFICATION_PREFERENCES, {
     fetchPolicy: "cache-and-network",
@@ -71,11 +84,13 @@ export default function NotificationPreferences() {
     }
 
     try {
+      // Mandatory (billing) events are never sent: the server ignores them, and a stored mute is not echoed back.
+      const optional = (list: string[]) => list.filter((e) => !MANDATORY_TYPES.has(e));
       await updatePrefs({
         variables: {
           input: {
-            emailDisabledEventTypes: nextEmail,
-            inAppDisabledEventTypes: nextInApp,
+            emailDisabledEventTypes: optional(nextEmail),
+            inAppDisabledEventTypes: optional(nextInApp),
           },
         },
       });
@@ -128,8 +143,8 @@ export default function NotificationPreferences() {
             </TableHead>
             <TableBody>
               {NOTIFICATION_EVENT_TYPES.map((evt) => {
-                const inAppEnabled = !inAppDisabled.includes(evt.eventType);
-                const emailEnabled = !emailDisabled.includes(evt.eventType);
+                const inAppEnabled = evt.mandatory || !inAppDisabled.includes(evt.eventType);
+                const emailEnabled = evt.mandatory || !emailDisabled.includes(evt.eventType);
 
                 return (
                   <TableRow key={evt.eventType} hover>
@@ -142,6 +157,9 @@ export default function NotificationPreferences() {
                       </Typography>
                     </TableCell>
                     <TableCell align="center">
+                      {evt.mandatory ? (
+                        <MandatorySwitch />
+                      ) : (
                       <Switch
                         checked={inAppEnabled}
                         onChange={() =>
@@ -149,9 +167,12 @@ export default function NotificationPreferences() {
                         }
                         size="small"
                       />
+                      )}
                     </TableCell>
                     <TableCell align="center">
-                      {evt.supportsEmail ? (
+                      {evt.mandatory ? (
+                        <MandatorySwitch />
+                      ) : evt.supportsEmail ? (
                         <Switch
                           checked={emailEnabled}
                           onChange={() =>

@@ -761,18 +761,6 @@ export const DELETE_COMMENT = gql`
 `;
 
 // Bug report mutations
-export const CREATE_BUG_REPORT = gql`
-  mutation CreateBugReport($input: CreateBugReportInput!) {
-    createBugReport(input: $input) {
-      id
-      description
-      reporterName
-      reporterEmail
-      createdAt
-    }
-  }
-`;
-
 export const CREATE_BUG_ATTACHMENT_UPLOAD_URLS = gql`
   mutation CreateBugAttachmentUploadUrls(
     $bugId: ID!
@@ -796,6 +784,30 @@ export const ADD_BUG_ATTACHMENTS = gql`
     addBugAttachments(bugId: $bugId, attachments: $attachments) {
       id
     }
+  }
+`;
+
+export const REPORT_BUG = gql`
+  mutation ReportBug($input: ReportBugInput!) {
+    reportBug(input: $input) { id notionPageId }
+  }
+`;
+
+export const RETRY_BUG_TO_NOTION = gql`
+  mutation RetryBugToNotion($bugReportId: ID!) {
+    retryBugToNotion(bugReportId: $bugReportId) { id }
+  }
+`;
+
+export const CREATE_BUG_COMMENT_UPLOAD_URLS = gql`
+  mutation CreateBugCommentUploadUrls($id: ID!, $files: [BugAttachmentUploadRequest!]!) {
+    createBugCommentUploadUrls(id: $id, files: $files) { filename uploadUrl key contentType size }
+  }
+`;
+
+export const ADD_BUG_COMMENT = gql`
+  mutation AddBugComment($id: ID!, $body: String!, $attachmentKeys: [String!]) {
+    addBugComment(id: $id, body: $body, attachmentKeys: $attachmentKeys) { id author text createdAt files { name url expiresAt } }
   }
 `;
 
@@ -1040,24 +1052,6 @@ export const UNARCHIVE_JOB = gql`
       archivedAt
       archivedBy
       archivedFromState
-    }
-  }
-`;
-
-export const NOTIFY_BUG_DEPLOYED_TO_STAGING = gql`
-  mutation NotifyBugDeployedToStaging($cardId: ID!) {
-    notifyBugDeployedToStaging(cardId: $cardId)
-  }
-`;
-
-export const ADD_BACKLOG_COMMENT = gql`
-  mutation AddBacklogComment($cardId: ID!, $body: String!) {
-    addBacklogComment(cardId: $cardId, body: $body) {
-      id
-      author
-      fromApp
-      text
-      createdAt
     }
   }
 `;
