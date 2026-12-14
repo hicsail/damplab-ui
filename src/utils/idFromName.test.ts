@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { idFromName, makeUniqueIds } from './idFromName';
+import { idFromName, makeUniqueIds, setParameterBaseId } from './idFromName';
 
 describe('idFromName', () => {
   it('lowercases, trims, and turns whitespace runs into underscores', () => {
@@ -44,5 +44,12 @@ describe('makeUniqueIds', () => {
     // Reserved seeds the used set only — it does not add entries to the output.
     const out = makeUniqueIds([{ id: 'x', name: 'X' }], ['a', 'b']);
     expect(out.map((p) => p.id)).toEqual(['x']);
+  });
+});
+
+describe('setParameterBaseId (rule 1)', () => {
+  it('is idFromName of "<set name>_<parameter name>"', () => {
+    expect(setParameterBaseId('MoClo', 'Ladder')).toBe('moclo_ladder');
+    expect(setParameterBaseId(' Gel Electrophoresis ', ' DNA Ladder ')).toBe('gel_electrophoresis_dna_ladder');
   });
 });

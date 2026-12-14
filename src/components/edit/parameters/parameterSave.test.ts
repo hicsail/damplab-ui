@@ -16,6 +16,16 @@ describe('renamePatch (F15: a saved parameter keeps its id)', () => {
 });
 
 describe('prepareParametersForSave', () => {
+  it('mints a blank id from baseIdOf and counts on past reservedIds (the set editor’s rule)', () => {
+    const { parameters } = prepareParametersForSave(
+      [{ _dragKey: 'k1', id: '', name: 'Ladder' }, { _dragKey: 'k2', id: '', name: 'Ladder' }],
+      undefined,
+      undefined,
+      { baseIdOf: (p) => `moclo_${String(p.name).toLowerCase()}`, reservedIds: ['moclo_ladder'] }
+    );
+    expect(parameters.map((p) => p.id)).toEqual(['moclo_ladder_2', 'moclo_ladder_3']);
+  });
+
   it('strips drag keys, fills a blank id from the name, and de-duplicates ids', () => {
     const { parameters, errors } = prepareParametersForSave(
       [

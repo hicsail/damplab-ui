@@ -6,6 +6,15 @@ export function idFromName(name: string): string {
 }
 
 /**
+ * Rule 1 (parameter-id-uniqueness): a Parameter Set parameter's id starts from
+ * "<set name>_<parameter name>", so generic names in different sets never collide.
+ * Mirrored in damplab-backend/src/parameter-sets/parameter-id.util.ts.
+ */
+export function setParameterBaseId(setName: string, parameterName: string): string {
+  return idFromName(`${String(setName ?? '').trim()}_${String(parameterName ?? '').trim()}`);
+}
+
+/**
  * De-duplicates each item's id, deriving a blank one from `name`. `reserved`
  * seeds the used-id set up front (e.g. ids that must not be reassigned to a
  * later item) without those ids' own entries passing through this function —

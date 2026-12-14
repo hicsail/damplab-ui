@@ -1,4 +1,4 @@
-import { makeUniqueIds } from '../../../utils/idFromName';
+import { makeUniqueIds, setParameterBaseId } from '../../../utils/idFromName';
 import { effectiveValidation, isScreenableType, parseValidation, screeningRuleViolation } from '../../../utils/parameterValidation';
 import { ConditionAst, ConditionScope, conditionText, named, parseCondition, RefAst, resolveCondition, sameConditionText } from '../../../utils/parameterConditionText';
 import { expectedColumnsOf, hasStaffTemplate, isTableType, TABLE_PARAM_TYPE } from '../../../utils/sampleSheetValue';
@@ -397,11 +397,11 @@ export interface OwnerWork {
   /** The owner's parameters as stored. */
   stored: any[];
   /**
-   * Stored ids a minted id must also avoid. For an operation: its parameter sets' parameter ids. For a set: the
-   * stored parameter ids of every set that shares an operation with it, and those operations' own (reserveAcrossSets).
+   * Stored ids a minted id must also avoid. For an operation: its parameter sets' parameter ids. For a set: every
+   * other set's stored parameter ids, and the own ids of the operations that use it (reserveAcrossSets).
    */
   reservedIds: string[];
-  /** For a set: the sets earlier in the sheet that share an operation with it. The ids they mint are avoided too (setReservations). */
+  /** For a set: every set before it in the sheet. The ids they mint are avoided too (setReservations). */
   mintedBefore: OwnerWork[];
   entries: ParameterEntry[];
 }
@@ -606,24 +606,14 @@ const ownerSetId = (owner: OwnerWork): string | undefined => (owner.kind === 'se
 const idOfParam = (parameter: any): string => String(parameter?.id ?? '');
 
 /**
- * What a parameter this upload creates in a set must not be given as its id,
- * so that no operation ends up with one id from two places (the server refuses
- * that operation): the ids of every parameter that shares an operation with it.
- *
- * Two sets share an operation when one uses both — as stored, or as its
- * Operations row would leave it. Both count whether or not the row is applied:
- * a set is written before the operations are, while they still have the sets
- * they had. Reserving an id that turns out not to be in the way only costs a
- * suffix.
- *
- * Stored ids never change, so they are settled here (`reservedIds`): the other
- * sets' stored parameters and the operations' own. Ids minted by this upload
- * depend on the rows applied; `mintedBefore` says whose count, and
- * `setReservations` works them out. The earlier set in the sheet keeps the
- * plain id.
+ * What a parameter this upload creates in a set must not be given as its id
+ * (pin 5, parameter-id-uniqueness): any id another set stores, since parameter ids
+ * are unique across all sets, and the own ids of every operation that uses the
+ * set, since an own parameter of that id would hide it there. Ids minted earlier
+ * in this upload by any other set count too (`mintedBefore`, worked out by
+ * `setReservations`). Stored ids never change, so they are settled here.
  */
 function reserveAcrossSets(owners: OwnerWork[], catalog: CatalogSnapshot, operationSets: ReadonlyArray<OperationSets>): void {
-  const storedIds = new Map(catalog.sets.map((set) => [set.id, set.parameters.map(idOfParam)] as const));
   const uses: Array<{ setKeys: readonly string[]; ownIds: readonly string[] }> = [
     ...catalog.operations.map((operation) => ({ setKeys: operation.parameterSetIds, ownIds: operation.ownParameters.map(idOfParam) })),
     ...operationSets.map((operation) => ({ setKeys: operation.setKeys, ownIds: operation.ownIds ?? [] }))
@@ -631,18 +621,16 @@ function reserveAcrossSets(owners: OwnerWork[], catalog: CatalogSnapshot, operat
   owners.forEach((owner, index) => {
     const key = ownerSetId(owner);
     if (key === undefined) return;
-    const sharing = uses.filter((use) => use.setKeys.includes(key));
-    const others = new Set(sharing.flatMap((use) => use.setKeys).filter((other) => other !== key));
-    const ids = [...sharing.flatMap((use) => use.ownIds), ...[...others].flatMap((other) => storedIds.get(other) ?? [])];
-    owner.reservedIds = [...new Set(ids)].filter((id) => id !== '');
-    owner.mintedBefore = owners.slice(0, index).filter((earlier) => others.has(ownerSetId(earlier) ?? ''));
+    const ownIds = uses.filter((use) => use.setKeys.includes(key)).flatMap((use) => use.ownIds);
+    const otherSetIds = catalog.sets.filter((set) => set.id !== owner.existingId).flatMap((set) => set.parameters.map(idOfParam));
+    owner.reservedIds = [...new Set([...ownIds, ...otherSetIds])].filter((id) => id !== '');
+    owner.mintedBefore = owners.slice(0, index).filter((earlier) => earlier.kind === 'set');
   });
 }
 
 /**
  * The ids each set's minted ids must avoid for the rows being applied: its
- * `reservedIds`, and the ids minted — for the same rows — by the sets before it
- * that share an operation with it. One pass in sheet order, so planning,
+ * `reservedIds`, and the ids minted — for the same rows — by the sets before it. One pass in sheet order, so planning,
  * the clash check and the apply step all mint a set's ids the same way. An
  * earlier set that ends up writing fewer rows than `liveRowKeys` only mints a
  * subset of what is reserved for it here.
@@ -992,6 +980,10 @@ export function planOwnerParameters(owner: OwnerWork, liveRowKeys: ReadonlySet<s
   const updates = new Map(live.filter((entry) => entry.storedIndex !== undefined).map((entry) => [entry.storedIndex, entry.next] as const));
   const kept = owner.stored.map((parameter, index) => updates.get(index) ?? parameter);
   const createEntries = live.filter((entry) => entry.storedIndex === undefined);
-  const minted = makeUniqueIds(createEntries.map((entry) => ({ ...entry.next, id: '' })), [...kept.map((parameter) => String(parameter?.id ?? '')), ...reservedIds]);
+  // A set's new parameter starts from "<set name>_<parameter name>"; an operation's own from its name.
+  const minted = makeUniqueIds(
+    createEntries.map((entry) => ({ ...entry.next, id: owner.kind === 'set' ? setParameterBaseId(owner.name, String(entry.next.name ?? '')) : '' })),
+    [...kept.map((parameter) => String(parameter?.id ?? '')), ...reservedIds]
+  );
   return { parameters: [...kept, ...minted], created: createEntries.map((entry, index) => ({ rowKey: entry.rowKey, id: minted[index].id })) };
 }

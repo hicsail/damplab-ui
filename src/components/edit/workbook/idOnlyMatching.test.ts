@@ -86,7 +86,7 @@ describe('A, on every sheet with an id column: a blank id is a create, whatever 
     const { calls, summary } = await run(raw, { 'parameterList:2': true, 'parameterList:3': true });
     expect(summary.rowErrors).toEqual({});
     expect(calls).toEqual([
-      ['updateParameterSet', 's1', { parameters: [...catalog.sets[0].parameters, expect.objectContaining({ id: 'volume_2', name: 'Volume', type: 'string' })] }],
+      ['updateParameterSet', 's1', { parameters: [...catalog.sets[0].parameters, expect.objectContaining({ id: 'buffers_volume', name: 'Volume', type: 'string' })] }],
       ['updateService', 'op1', { parameters: [...catalog.operations[0].ownParameters, expect.objectContaining({ id: 'cycles_2', name: 'Cycles', type: 'string' })] }]
     ]);
   });
@@ -220,7 +220,7 @@ describe('C — a parameter named inside a conditionalDisplayLogic condition', (
     const rows = rowsOf(raw);
     expect(rows['parameterList:2']).toMatchObject({ action: 'create', warnings: [SAME('parameter')], selectedByDefault: false });
     expect(rows['parameterList:3']).toMatchObject({ action: 'create', errors: [], needs: [{ what: 'parameter “Volume”', anyOf: ['parameterList:2'] }] });
-    expect(showIf(raw)).toEqual({ parameterId: 'volume_2', op: 'gt', value: 5 });
+    expect(showIf(raw)).toEqual({ parameterId: 'buffers_volume', op: 'gt', value: 5 });
   });
 
   it('C1: with the new row unticked the condition’s row is blocked — it does not fall back to the stored parameter', async () => {
@@ -236,8 +236,8 @@ describe('C — a parameter named inside a conditionalDisplayLogic condition', (
     const raw = book({ parameterList: [['', 'Buffers', '', 'Volume', 'Number', ''], dilution('"Volume">5')] });
     const { calls } = await run(raw, { 'parameterList:2': true });
     const written = (calls[0][2] as any).parameters;
-    expect(written.map((p: any) => p.id)).toEqual(['volume', 'ph', 'volume_2', 'dilution']);
-    expect(written[3].showIf).toEqual({ parameterId: 'volume_2', op: 'gt', value: 5 });
+    expect(written.map((p: any) => p.id)).toEqual(['volume', 'ph', 'buffers_volume', 'buffers_dilution']);
+    expect(written[3].showIf).toEqual({ parameterId: 'buffers_volume', op: 'gt', value: 5 });
   });
 
   it('C1: the new row has an error → the condition’s row is an error, not a reference to the stored parameter', () => {
@@ -284,10 +284,10 @@ describe('C — a parameter named inside a conditionalDisplayLogic condition', (
   it('the scope is unchanged: a named set is looked up in that set’s rows, then that set’s stored parameters', async () => {
     const raw = book({ parameterList: [['', 'Buffers', '', 'Volume', 'Number', ''], ['', '', 'PCR', 'Dilution', 'Number', '"Buffers"."Volume">5 && "Buffers"."pH"<9']] });
     expect(rowsOf(raw)['parameterList:3']).toMatchObject({ action: 'create', errors: [], needs: [{ what: 'parameter “Volume”', anyOf: ['parameterList:2'] }] });
-    expect(showIf(raw, 1)).toEqual({ all: [{ parameterId: 'volume_2', parameterSetId: 's1', op: 'gt', value: 5 }, { parameterId: 'ph', parameterSetId: 's1', op: 'lt', value: 9 }] });
+    expect(showIf(raw, 1)).toEqual({ all: [{ parameterId: 'buffers_volume', parameterSetId: 's1', op: 'gt', value: 5 }, { parameterId: 'ph', parameterSetId: 's1', op: 'lt', value: 9 }] });
     expect((await run(raw)).calls).toEqual([]);
     const { calls } = await run(raw, { 'parameterList:2': true });
-    expect((calls[1][2] as any).parameters[1].showIf.all[0]).toEqual({ parameterId: 'volume_2', parameterSetId: 's1', op: 'gt', value: 5 });
+    expect((calls[1][2] as any).parameters[1].showIf.all[0]).toEqual({ parameterId: 'buffers_volume', parameterSetId: 's1', op: 'gt', value: 5 });
   });
 
   it('the scope is unchanged: an unqualified name is not looked up in another owner’s rows', () => {
@@ -351,10 +351,10 @@ describe('a hand-authored workbook with no ids, against a catalog that already h
     expect(summary.rowErrors).toEqual({});
     expect(calls.map((c) => c[0])).toEqual(['updateParameterSet', 'createService', 'updateService', 'createBundle', 'createSowTextPreset']);
     const set = (calls[0][2] as any).parameters;
-    expect(set.map((p: any) => p.id)).toEqual(['volume', 'ph', 'volume_2', 'dilution']);
-    expect(set[3].showIf).toEqual({ parameterId: 'volume_2', op: 'gt', value: 5 });
+    expect(set.map((p: any) => p.id)).toEqual(['volume', 'ph', 'buffers_volume', 'buffers_dilution']);
+    expect(set[3].showIf).toEqual({ parameterId: 'buffers_volume', op: 'gt', value: 5 });
     expect(calls[2][1]).toBe('new-createService-1');
-    expect((calls[2][2] as any).parameters).toEqual([expect.objectContaining({ id: 'cycles', name: 'Cycles', showIf: { parameterId: 'volume_2', parameterSetId: 's1', op: 'gt', value: 2 } })]);
+    expect((calls[2][2] as any).parameters).toEqual([expect.objectContaining({ id: 'cycles', name: 'Cycles', showIf: { parameterId: 'buffers_volume', parameterSetId: 's1', op: 'gt', value: 2 } })]);
     expect(calls[3][1]).toMatchObject({ label: 'Cloning', services: ['new-createService-1'] });
   });
 });
@@ -506,7 +506,7 @@ describe('fix I4 — which row carries a condition’s name is decided on the ex
   it('the exact name of the near-duplicate row means that row', () => {
     const raw = book({ parameterList: [['', 'Buffers', '', 'volume', 'Number', ''], dilution('"volume">5')] });
     expect(rowsOf(raw)['parameterList:3']).toMatchObject({ errors: [], needs: [{ what: 'parameter “volume”', anyOf: ['parameterList:2'] }] });
-    expect(showIf(raw)).toEqual({ parameterId: 'volume_2', op: 'gt', value: 5 });
+    expect(showIf(raw)).toEqual({ parameterId: 'buffers_volume', op: 'gt', value: 5 });
   });
 
   it('only when no row and no stored parameter has the exact name does the loose lookup apply, as before', () => {

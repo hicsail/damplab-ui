@@ -92,7 +92,7 @@ describe('Parameter List — updates (rules 3, 6, 17)', () => {
     expect(result.rows[0]).toMatchObject({ action: 'create', changed: ['parameter', 'description'], errors: [], warnings: [SAME_NAME], selectedByDefault: false });
     const next = buildOwnerParameters(result.work.owners[0], new Set([result.rows[0].key]));
     expect(next.slice(0, 2)).toEqual(buffers.parameters);
-    expect(next[2]).toMatchObject({ id: 'volume_2', name: 'Volume', description: 'Microlitres' });
+    expect(next[2]).toMatchObject({ id: 'buffers_volume', name: 'Volume', description: 'Microlitres' });
   });
 
   it('a present, blank cell clears the field; an absent column leaves it alone', () => {
@@ -128,8 +128,8 @@ describe('Parameter List — creates (rules 16, 17)', () => {
     const result = plan(['parameterId', 'parameterSet', 'parameter', 'type', 'required'], [['', 'Buffers', 'pH', 'Number', 'Y'], ['volume', 'Buffers', 'Volume', 'Number', 'Y']]);
     expect(result.rows.map((r) => r.action)).toEqual(['create', 'unchanged']);
     const next = buildOwnerParameters(result.work.owners[0], new Set([result.rows[0].key]));
-    expect(next.map((p) => p.id)).toEqual(['volume', 'sample_type', 'ph']);
-    expect(next[2]).toEqual({ id: 'ph', name: 'pH', description: '', type: 'number', paramType: 'input', required: true, allowMultipleValues: false, isPriceMultiplier: false, price: 0 });
+    expect(next.map((p) => p.id)).toEqual(['volume', 'sample_type', 'buffers_ph']);
+    expect(next[2]).toEqual({ id: 'buffers_ph', name: 'pH', description: '', type: 'number', paramType: 'input', required: true, allowMultipleValues: false, isPriceMultiplier: false, price: 0 });
   });
 
   it('mints an id that avoids the owner’s ids and, for an operation, its sets’ ids', () => {
@@ -149,7 +149,7 @@ describe('Parameter List — creates (rules 16, 17)', () => {
     const owner = result.work.owners[0];
     expect(owner).toMatchObject({ kind: 'set', name: 'Cleanup' });
     expect(owner.existingId).toBeUndefined();
-    expect(buildOwnerParameters(owner, new Set(['parameterList:2', 'parameterList:3'])).map((p) => p.id)).toEqual(['elution_volume', 'method']);
+    expect(buildOwnerParameters(owner, new Set(['parameterList:2', 'parameterList:3'])).map((p) => p.id)).toEqual(['cleanup_elution_volume', 'cleanup_method']);
   });
 
   it('flags a new set that only differs by case from an existing one', () => {
@@ -346,9 +346,9 @@ describe('Parameter List — conditionalDisplayLogic (show-only-if rules 24–28
     const idless = planIn(header.slice(1), rows.map((r) => r.slice(1)));
     expect(idless.rows.map((r) => [r.action, r.selectedByDefault, r.errors])).toEqual(Array(5).fill(['create', false, []]));
     const [set, operation] = idless.work.owners.map((owner) => buildOwnerParameters(owner, new Set(owner.entries.map((entry) => entry.rowKey))));
-    expect(set.map((p) => p.id)).toEqual(['sample_type', 'lysis', 'elution', 'sample_type_2', 'lysis_2', 'elution_volume']);
+    expect(set.map((p) => p.id)).toEqual(['sample_type', 'lysis', 'elution', 'nucleic_acid_extraction_sample_type', 'nucleic_acid_extraction_lysis', 'nucleic_acid_extraction_elution_volume']);
     // The new “Sample Type” is another parameter, so its options are its own.
-    expect(set[4].showIf).toEqual({ parameterId: 'sample_type_2', op: 'eq', optionIds: ['bacteria'] });
+    expect(set[4].showIf).toEqual({ parameterId: 'nucleic_acid_extraction_sample_type', op: 'eq', optionIds: ['bacteria'] });
     expect(operation.map((p) => p.id)).toEqual(['hot', 'polymerase', 'hot_start', 'polymerase_2']);
   });
 
@@ -384,7 +384,7 @@ describe('Parameter List — conditionalDisplayLogic (show-only-if rules 24–28
     const result = planIn(['parameterSet', 'parameter', 'type', 'conditionalDisplayLogic'], [['Nucleic Acid Extraction', 'Bead size', 'Number', '"Sample Type"=="Yeast"']]);
     expect(result.rows[0]).toMatchObject({ action: 'create', errors: [] });
     const next = buildOwnerParameters(result.work.owners[0], new Set([result.rows[0].key]));
-    expect(next[3]).toMatchObject({ id: 'bead_size', showIf: { parameterId: 'sample_type', op: 'eq', optionIds: ['yeast'] } });
+    expect(next[3]).toMatchObject({ id: 'nucleic_acid_extraction_bead_size', showIf: { parameterId: 'sample_type', op: 'eq', optionIds: ['yeast'] } });
   });
 
   it.each([

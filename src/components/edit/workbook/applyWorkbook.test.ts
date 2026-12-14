@@ -66,7 +66,7 @@ describe('applyWorkbook — order and wiring (decision 4)', () => {
       'createParameterSet', 'createService', 'updateService', 'createCategory', 'createBundle', 'createSowTextPreset',
       'createUploadLog', 'createUploadLog', 'createUploadLog', 'createUploadLog'
     ]);
-    expect(calls[0][1]).toMatchObject({ name: 'Salts', parameters: [{ id: 'nacl', name: 'NaCl', type: 'number', price: 0 }] });
+    expect(calls[0][1]).toMatchObject({ name: 'Salts', parameters: [{ id: 'salts_nacl', name: 'NaCl', type: 'number', price: 0 }] });
     expect(calls[1][1]).toMatchObject({ name: 'Ligation', parameterSetIds: ['new-createParameterSet-1'], serviceCategoryName: 'Sequencing', protocolIds: [] });
     expect(calls[2]).toEqual(['updateService', 'new-createService-2', { parameters: [expect.objectContaining({ id: 'insert', name: 'Insert', type: 'string', price: 0 })] }]);
     expect(calls[3][1]).toEqual({ label: 'Sequencing', services: ['new-createService-2'] });
@@ -107,7 +107,7 @@ describe('applyWorkbook — updates, ticks and hides', () => {
 
   it('writes one mutation per owner, carrying its whole merged parameter list', async () => {
     const { calls } = await run(edits);
-    expect(calls[0]).toEqual(['updateParameterSet', 's1', { parameters: [{ id: 'volume', name: 'Volume', type: 'number', price: 4, description: 'In µL' }, expect.objectContaining({ id: 'ph', name: 'pH', price: 0 })] }]);
+    expect(calls[0]).toEqual(['updateParameterSet', 's1', { parameters: [{ id: 'volume', name: 'Volume', type: 'number', price: 4, description: 'In µL' }, expect.objectContaining({ id: 'buffers_ph', name: 'pH', price: 0 })] }]);
     expect(calls[1]).toEqual(['updateService', 'op1', { description: 'Amplify', serviceCategoryName: 'Cloning' }]);
     expect(calls[2]).toEqual(['updateService', 'op1', { parameters: [{ id: 'cycles', name: 'Cycles', type: 'number', description: 'How many' }] }]);
     expect(calls[3]).toEqual(['createCategory', { label: 'Cloning', services: ['op1'] }]);
@@ -119,7 +119,7 @@ describe('applyWorkbook — updates, ticks and hides', () => {
   it('applies only ticked rows; an unticked parameter is left exactly as stored (rule 7)', async () => {
     const { calls, summary } = await run(edits, { 'parameterList:2': false, 'operations:2': false, 'bundles:2': false, 'sowSections:2': false });
     expect(calls.filter((c) => c[0] !== 'createUploadLog')).toEqual([
-      ['updateParameterSet', 's1', { parameters: [{ id: 'volume', name: 'Volume', type: 'number', price: 4 }, expect.objectContaining({ id: 'ph' })] }],
+      ['updateParameterSet', 's1', { parameters: [{ id: 'volume', name: 'Volume', type: 'number', price: 4 }, expect.objectContaining({ id: 'buffers_ph' })] }],
       ['updateService', 'op1', { parameters: [{ id: 'cycles', name: 'Cycles', type: 'number', description: 'How many' }] }]
     ]);
     // No log for a sheet nothing was applied from.

@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router';
 import ParameterSetEditor from '../components/edit/ParameterSetEditor';
 import ConfirmDeleteDialog from '../components/edit/ConfirmDeleteDialog';
 import { usedByLabel } from '../components/edit/parameterSetForm';
+import { saveParameterSet } from '../components/edit/parameterSetSave';
 import { Can } from '../components/PermissionGate';
 import { DELETE_PARAMETER_SET, UPDATE_PARAMETER_SET } from '../gql/mutations';
 import { GET_PARAMETER_SET } from '../gql/queries';
@@ -33,12 +34,14 @@ export default function AdminEditParameterSet() {
     setSaving(true);
     setSaved(false);
     try {
-      await client.mutate({ mutation: UPDATE_PARAMETER_SET, variables: { id, changes: payload } });
-      await refetch();
-      setError(null);
-      setSaved(true);
-    } catch (e) {
-      setError(formatSaveError(e, 'this parameter set'));
+      const outcome = await saveParameterSet(
+        () => client.mutate({ mutation: UPDATE_PARAMETER_SET, variables: { id, changes: payload } }),
+        () => refetch(),
+        (e) => formatSaveError(e, 'this parameter set')
+      );
+      setError(outcome.error);
+      setSaved(outcome.saved);
+      return outcome.savedParameters;
     } finally {
       setSaving(false);
     }
