@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { idFromName } from '../../utils/idFromName';
-import { idsOfOtherSets, lockedDragKeys, parameterSetPayload, usedByLabel } from './parameterSetForm';
+import { idsOfOtherSets, lockedDragKeys, parameterSetPayload, savedIdsByDragKey, usedByLabel } from './parameterSetForm';
 
 describe('parameter set form', () => {
   it('locks exactly the parameters that came from the server (pin 2)', () => {
@@ -60,7 +60,7 @@ describe('parameter set form', () => {
     expect(payload!.parameters[0].id).toBe('golden_gate_ladder');
   });
 
-  it('refuses to save new parameters before the other sets have loaded (pin 4)', () => {
+  it('refuses to save new parameters before the other sets have loaded (pin 4 as amended: ids are never typed)', () => {
     const { payload, errors } = parameterSetPayload({ name: 'MoClo', description: '', parameters: [fresh('Ladder')], setsLoaded: false });
     expect(payload).toBeUndefined();
     expect(errors).toEqual(['The other parameter sets are still loading, so new parameter ids cannot be checked yet. Try again in a moment.']);
@@ -73,8 +73,44 @@ describe('parameter set form', () => {
     expect(payload!.parameters[1].showIf).toMatchObject({ parameterId: 'moclo_ladder_2' });
   });
 
-  it('idsOfOtherSets maps every other set’s ids to its name, leaving out the set being edited', () => {
-    expect([...idsOfOtherSets(sets, 'moclo')]).toEqual([['ladder', 'Gel'], ['moclo_ladder', 'Gel']]);
+  it('idsOfOtherSets lists every other set’s ids, leaving out the set being edited', () => {
+    expect([...idsOfOtherSets(sets, 'moclo')]).toEqual(['ladder', 'moclo_ladder']);
+    expect([...idsOfOtherSets(sets)]).toEqual(['ladder', 'moclo_ladder']);
+  });
+
+  it('refuses a new parameter whose name is only spaces, as it refuses an empty one (F16)', () => {
+    const { payload, errors } = parameterSetPayload({ name: 'MoClo', description: '', parameters: [fresh('Ladder'), { ...fresh('x', 'new-2'), name: '   ' }], conditionContext: { sets: [] } });
+    expect(payload).toBeUndefined();
+    expect(errors).toEqual(['Parameter 2: Name - Name is required.']);
+  });
+
+  it('a saved parameter keeps its id whatever its name holds (F16)', () => {
+    const saved: any = { _dragKey: 'saved-1', id: 'moclo_ladder', name: '  ', type: 'string' };
+    const { errors } = parameterSetPayload({ name: 'MoClo', description: '', parameters: [saved], isIdLocked: () => true, conditionContext: { sets: [] } });
+    expect(errors).not.toContain('Parameter 1: Name - Name is required.');
+  });
+
+  it('savedIdsByDragKey reads the ids a save stored, by position, for the parameters that were sent (F8)', () => {
+    const sent: any[] = [{ _dragKey: 'a', id: '' }, { _dragKey: 'b', id: 'x' }];
+    const ids = savedIdsByDragKey(sent, [{ id: 'moclo_ladder' }, { id: 'x' }]);
+    expect([...ids]).toEqual([['a', 'moclo_ladder'], ['b', 'x']]);
+  });
+
+  it('savedIdsByDragKey locks nothing when the saved list does not match what was sent (F8)', () => {
+    const sent: any[] = [{ _dragKey: 'a', id: '' }];
+    expect(savedIdsByDragKey(sent, [{ id: 'p' }, { id: 'q' }]).size).toBe(0);
+    expect(savedIdsByDragKey(sent, undefined).size).toBe(0);
+    expect(savedIdsByDragKey(sent, [{ name: 'no id' }]).size).toBe(0);
+  });
+
+  it('a second save after the first, under a renamed set, keeps the ids the first stored (F8)', () => {
+    const first = parameterSetPayload({ name: 'MoClo', description: '', parameters: [fresh('Ladder')], conditionContext: { sets: [] } });
+    const sent = [fresh('Ladder')];
+    const stored = savedIdsByDragKey(sent, first.payload!.parameters);
+    const locked = new Set(stored.keys());
+    const again = sent.map((p) => ({ ...p, id: stored.get(p._dragKey)! }));
+    const second = parameterSetPayload({ name: 'MoClo renamed', description: '', parameters: again, isIdLocked: (p) => locked.has(p._dragKey), conditionContext: { sets: [] } });
+    expect(second.payload!.parameters[0].id).toBe('moclo_ladder');
   });
 
   it('forwards the condition context, so a set parameter can name a parameter of another set', () => {

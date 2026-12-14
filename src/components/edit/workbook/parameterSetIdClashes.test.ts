@@ -196,6 +196,16 @@ describe('unticked rows: ids are minted again for what is actually applied', () 
     expect(calls.filter((c) => c[0] === 'createService').map((c) => (c[1] as any).parameterSetIds)).toContainEqual(['new-set-1', 'new-set-2']);
   });
 
+  it('two parameters of one set whose names make the same id (Assay, assay): unticking the first gives the second the plain id', async () => {
+    const raw = book({ parameterList: rawSheet('parameterList', LIST, [PQ_ASSAY, ['Protein Quantification', 'assay', 'Text', '', '']]) });
+    // Rows that differ only by case are near-duplicates, unticked by default; tick them.
+    const both = await run(raw, empty, { 'parameterList:2': true, 'parameterList:3': true });
+    expect(writtenSets(both.calls)['Protein Quantification'].map((p) => p.id)).toEqual(['protein_quantification_assay', 'protein_quantification_assay_2']);
+    const { summary, calls } = await run(raw, empty, { 'parameterList:2': false, 'parameterList:3': true });
+    expect(summary.rowErrors).toEqual({});
+    expect(writtenSets(calls)['Protein Quantification'].map((p) => p.id)).toEqual(['protein_quantification_assay']);
+  });
+
   it('with it ticked the same workbook mints one prefixed id per set', async () => {
     const { summary, calls } = await run(staging([PQ_ASSAY, METHOD, onMethod]), empty);
     expect(summary.rowErrors).toEqual({});
@@ -242,11 +252,21 @@ describe('one set already stored with the id, the other getting it from this upl
 
   it('the stored set is the one that gets a new parameter: it avoids the id the other set has stored', async () => {
     const catalog = catalogOf({
-      sets: [{ id: 'pq', name: 'Protein Quantification', parameters: [] }, { id: 'bca', name: 'BCA', parameters: [assay()] }],
+      sets: [{ id: 'pq', name: 'Protein Quantification', parameters: [] }, { id: 'bca', name: 'BCA', parameters: [assay({ id: 'protein_quantification_assay', name: 'Protein assay' })] }],
       operations: [op('op1', 'Protein Quantification', ['pq', 'bca'])]
     });
     const { plan, summary, calls } = await run(book({ parameterList: rawSheet('parameterList', LIST, [['Protein Quantification', 'Assay', 'Text', '', '']]) }), catalog);
     expect(errorsOf(plan)).toEqual({});
+    expect(summary.rowErrors).toEqual({});
+    expect(calls).toEqual([['updateParameterSet', 'pq', { parameters: [expect.objectContaining({ id: 'protein_quantification_assay_2', name: 'Assay' })] }]]);
+  });
+
+  it('a set that starts with no clash gets the plain prefixed id', async () => {
+    const catalog = catalogOf({
+      sets: [{ id: 'pq', name: 'Protein Quantification', parameters: [] }, { id: 'bca', name: 'BCA', parameters: [assay()] }],
+      operations: [op('op1', 'Protein Quantification', ['pq', 'bca'])]
+    });
+    const { summary, calls } = await run(book({ parameterList: rawSheet('parameterList', LIST, [['Protein Quantification', 'Assay', 'Text', '', '']]) }), catalog);
     expect(summary.rowErrors).toEqual({});
     expect(calls).toEqual([['updateParameterSet', 'pq', { parameters: [expect.objectContaining({ id: 'protein_quantification_assay', name: 'Assay' })] }]]);
   });

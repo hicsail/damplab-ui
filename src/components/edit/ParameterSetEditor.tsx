@@ -7,7 +7,7 @@ import { setRefsFrom } from '../../utils/serviceParameters';
 import ParameterListEditor from './parameters/ParameterListEditor';
 import { EditableParameter, withDragKeys } from './parameters/parameterSave';
 import { ReadOnlyFieldset } from '../ReadOnlyFieldset';
-import { lockedDragKeys, parameterSetPayload } from './parameterSetForm';
+import { lockedDragKeys, parameterSetPayload, savedIdsByDragKey } from './parameterSetForm';
 
 export interface ParameterSetEditorProps {
   initial?: { id?: string; name: string; description?: string | null; parameters: any[] };
@@ -16,7 +16,11 @@ export interface ParameterSetEditorProps {
   canWrite: boolean;
   saving: boolean;
   saveLabel: string;
-  onSave: (payload: { name: string; description: string | null; parameters: any[] }) => void;
+  /**
+   * Resolves with the parameter list the server saved, once the save has gone through. The editor then
+   * locks those parameters under the ids the server stored, so a later save never re-mints them.
+   */
+  onSave: (payload: { name: string; description: string | null; parameters: any[] }) => void | Promise<unknown>;
   extraActions?: React.ReactNode;
   errorMessage?: string | null;
 }
@@ -37,14 +41,14 @@ export default function ParameterSetEditor({
   const [description, setDescription] = useState(initial?.description ?? '');
   const [parameters, setParameters] = useState<EditableParameter[]>(() => withDragKeys(initial?.parameters ?? []));
   const [localError, setLocalError] = useState<string | null>(null);
-  // Computed once from what was loaded: a parameter added in this session is not locked yet.
-  const locked = useMemo(() => (lockSavedIds ? lockedDragKeys(parameters) : new Set<string>()), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // What was loaded is locked; a parameter added in this session is not, until a save of it goes through.
+  const [locked, setLocked] = useState<ReadonlySet<string>>(() => (lockSavedIds ? lockedDragKeys(parameters) : new Set<string>()));
   const isIdLocked = (p: EditableParameter) => locked.has(p._dragKey);
   // Every set, so a "Show only if" can name a parameter of another set ("Set"."Parameter").
   const { data: setsData } = useQuery(GET_PARAMETER_SETS, { fetchPolicy: 'cache-and-network' });
   const conditionContext = useMemo(() => ({ setId: initial?.id, sets: setRefsFrom(setsData, { withParameters: true }) }), [initial?.id, setsData]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     // Same predicate passed to ParameterListEditor below, so a new parameter
     // colliding with a saved id is the one renamed — never the saved one (C4).
     const { payload, errors } = parameterSetPayload({ name, description, parameters, isIdLocked, conditionContext, setsLoaded: setsData !== undefined });
@@ -53,7 +57,12 @@ export default function ParameterSetEditor({
       return;
     }
     setLocalError(null);
-    onSave(payload);
+    const sent = parameters;
+    const savedIds = savedIdsByDragKey(sent, await onSave(payload));
+    if (savedIds.size === 0) return;
+    // From the save's own result, not from a refetch: the ids it stored are now the parameters' own.
+    setLocked((prev) => new Set([...prev, ...savedIds.keys()]));
+    setParameters((prev) => prev.map((p) => (savedIds.has(p._dragKey) ? { ...p, id: savedIds.get(p._dragKey) } : p)));
   };
 
   const shownError = localError ?? errorMessage;
@@ -81,7 +90,7 @@ export default function ParameterSetEditor({
           {canWrite ? 'Cancel' : 'Back to catalog'}
         </Button>
         {canWrite && (
-          <Button variant='contained' disabled={saving} onClick={handleSave}>
+          <Button variant='contained' disabled={saving} onClick={() => void handleSave()}>
             {saving ? 'Saving...' : saveLabel}
           </Button>
         )}

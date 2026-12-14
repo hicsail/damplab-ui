@@ -32,8 +32,11 @@ export default function AdminEditParameterSet() {
   const handleSave = async (payload: { name: string; description: string | null; parameters: any[] }) => {
     setSaving(true);
     setSaved(false);
+    let savedParameters: unknown;
     try {
-      await client.mutate({ mutation: UPDATE_PARAMETER_SET, variables: { id, changes: payload } });
+      const result = await client.mutate({ mutation: UPDATE_PARAMETER_SET, variables: { id, changes: payload } });
+      // Handed to the editor so it locks the saved ids even if the refetch below fails.
+      savedParameters = result.data?.updateParameterSet?.parameters;
       await refetch();
       setError(null);
       setSaved(true);
@@ -42,6 +45,7 @@ export default function AdminEditParameterSet() {
     } finally {
       setSaving(false);
     }
+    return savedParameters;
   };
 
   const handleDelete = async () => {
